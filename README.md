@@ -1,0 +1,237 @@
+# LLM Wiki
+
+A self-updating knowledge base that an AI agent maintains for you: meetings go
+in as raw transcripts, entity pages come out updated, and tomorrow's briefing
+reads from them. Plain Markdown in git — no database, no vector store, no
+server.
+
+Two ideas do most of the work:
+
+- **One vault per trust domain.** Work and personal notes live in separate
+  repositories that never see each other, so an agent cannot pull a client
+  transcript into a personal question ([ADR-0001](docs/adr/0001-one-vault-per-trust-domain.md)).
+- **Structure the agent can rely on.** Flat entity directories, a strict
+  frontmatter schema, and fixed section headers — so name resolution is a pure
+  function instead of a guess ([ADR-0002](docs/adr/0002-entity-first-flat-namespace.md),
+  [ADR-0003](docs/adr/0003-frontmatter-schema-contract.md)).
+
+Retrieval is BM25 over the raw files with 1-hop graph expansion — no embeddings,
+nothing to re-index, nothing to go stale ([ADR-0004](docs/adr/0004-lexical-first-hybrid-retrieval.md)).
+
+Read [`docs/adr/`](docs/adr/) before changing the layout, the schema, or the
+retrieval path. The skills are written against those decisions.
+
+---
+
+## Required tools
+
+| Tool | Why | Install |
+|---|---|---|
+| **git** | the undo and review surface for every agent write | preinstalled on macOS |
+| **python3** ≥ 3.9 | runs `wiki-search`, `wiki-lint`, `wiki-new` (stdlib only, no pip) | preinstalled on macOS |
+| **ripgrep** | exact-string escape hatch when ranking is not what you want | `brew install ripgrep` |
+| **fd** | finds unprocessed binaries for `wiki-enrich` | `brew install fd` |
+| **Claude Code** | runs the skills | [claude.com/claude-code](https://claude.com/claude-code) |
+
+Optional — each unlocks one capability, nothing breaks without them:
+
+| Tool | Unlocks | Install |
+|---|---|---|
+| **poppler** (`pdftotext`) | text-layer PDF extraction | `brew install poppler` |
+| **tesseract** | OCR for scanned PDFs and images | `brew install tesseract` |
+| **qmd** | optional semantic search layer over the same vault | `npm install -g @tobilu/qmd` |
+
+There is no `requirements.txt` and no virtualenv. That is deliberate — a
+knowledge base you still want in ten years should not depend on a Python
+environment resolving.
+
+---
+
+## Install
+
+```bash
+git clone <this-repo> ~/dev/projects/llmwiki && cd ~/dev/projects/llmwiki
+./install.sh
+```
+
+This symlinks the seven skills into `~/.claude/skills/` and the three CLI tools
+into `~/.local/bin/`. Symlinks, not copies — one source of truth, so a fix
+reaches every vault with no sync step ([ADR-0006](docs/adr/0006-skills-as-the-vault-contract.md)).
+
+Make sure the tools are on your `PATH`:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
+```
+
+`./install.sh` prints which required and optional tools it found, so run it
+first and read the bottom of the output.
+
+## Create your vaults
+
+```bash
+./install.sh vault ~/wiki/work work
+./install.sh vault ~/wiki/personal personal
+```
+
+Each becomes its own git repository with entity directories, a `.wiki.yml`
+manifest, a `CLAUDE.md`, and a pre-commit hook that blocks schema-invalid
+commits. No remote is set — add one per vault, deliberately:
+
+```bash
+git -C ~/wiki/work remote add origin <company-approved-remote>
+```
+
+Keep them in separate parent directories if you can. Never open a Claude session
+above both.
+
+---
+
+## Daily use
+
+**Start the session inside the vault.** That is how the agent knows which one it
+is in — it walks up from the working directory to find `.wiki.yml` and refuses
+to write without one.
+
+```bash
+cd ~/wiki/work && claude
+```
+
+The loop, four stages, each its own skill:
+
+### 1. Brief — before the day starts
+> "Morning brief"
+> "Prep me for the 10am with John"
+
+Pulls attendees, shared projects, open follow-ups in both directions, and flags
+notes that have gone stale. Read-only.
+
+### 2. Capture — after a meeting
+> "Capture this" *(paste the transcript)*
+> "Log the standup: [notes]"
+
+Appends to `Daily/YYYY-MM-DD.md` verbatim-faithful — compressed, not
+interpreted. Links every entity it can resolve, lists the ones it cannot, and
+pulls out action items. It does **not** touch entity pages.
+
+### 3. Graph update — turn capture into knowledge
+> "Update the wiki from today's notes"
+
+The only skill that rewrites entity pages. Merges claims into the right sections
+with a `[[Daily/2026-08-26]]` backlink on every one, asks before creating new
+entities, runs the linter, and commits.
+
+**Then review:**
+```bash
+git -C ~/wiki/work diff HEAD~1
+```
+This is the approval gate ([ADR-0005](docs/adr/0005-append-only-capture-agent-merge.md)).
+The agent writes unattended and you review in batch — but only if you actually
+look. `git revert` undoes a bad run.
+
+### 4. Enrich — make binaries searchable
+> "Process my inbox"
+
+Drop PDFs and screenshots into `Inbox/`, and this converts them into linked
+Markdown sidecars. A PDF that is not extracted scores zero on every search.
+
+### Any time — ask
+> "What did we decide about the Atlas cutover?"
+> "Who owns the payments gateway?"
+> "Check my wiki for broken links"
+
+---
+
+## Skills
+
+| Skill | Stage | Writes? | Triggers on |
+|---|---|---|---|
+| [`wiki-core`](skills/wiki-core/SKILL.md) | — | — | shared contract, loaded by the others |
+| [`wiki-brief`](skills/wiki-brief/SKILL.md) | 1 | no | "morning brief", "prep me for" |
+| [`wiki-capture`](skills/wiki-capture/SKILL.md) | 2 | `Daily/` only | "capture this", "log this meeting" |
+| [`wiki-graph-update`](skills/wiki-graph-update/SKILL.md) | 3 | entity pages | "update the wiki", "process today's notes" |
+| [`wiki-search`](skills/wiki-search/SKILL.md) | — | no | any question about a person, project, or decision |
+| [`wiki-enrich`](skills/wiki-enrich/SKILL.md) | 4 | new topic pages | "process my inbox", "extract this PDF" |
+| [`wiki-doctor`](skills/wiki-doctor/SKILL.md) | — | repairs | "check my wiki", "find broken links", renames |
+
+Split by stage rather than bundled, so read-only work never loads write
+instructions and a failure in one stage cannot corrupt another.
+
+## CLI
+
+```bash
+wiki-search "atlas migration"           # ranked sections across the vault
+wiki-search -t person "payments oncall" # scope to People/
+wiki-search -s Decisions "rollback"     # scope to a section
+wiki-search --expand "ATLAS-4417"       # follow [[links]] one hop
+wiki-search --json -k 5 "q3 planning"   # structured output
+
+wiki-new person "Jonathan Smith" -a John -a "Smith san"
+wiki-new daily
+
+wiki-lint          # schema, links, ids — exits non-zero on error
+wiki-lint -w       # plus orphans, stale pages, unsourced claims
+```
+
+All three resolve the vault from the current directory, or take `-C <path>`.
+
+## Vault layout
+
+```
+~/wiki/work/
+├── .wiki.yml          # manifest: id, class, policy — marks the vault root
+├── CLAUDE.md          # per-vault rules for the agent
+├── People/            # one file per entity, no subdirectories
+├── Teams/
+├── Projects/
+├── Services/
+├── Companies/
+├── Topics/
+├── Daily/             # YYYY-MM-DD.md — raw capture, append-only
+├── Inbox/             # unprocessed dumps
+└── Assets/            # binaries, never searched
+```
+
+Structure lives in `[[wiki-links]]` and frontmatter, never in nesting. A page's
+path is a pure function of its type and name: `People/Jonathan Smith.md`.
+
+## Automating the loop
+
+Once you trust the review habit, schedule the read-only and low-risk stages.
+In an interactive Claude Code session use `/schedule`, or drive the CLI from
+`cron`:
+
+```bash
+0 8 * * 1-5  cd ~/wiki/work && claude -p "Morning brief"
+0 19 * * 1-5 cd ~/wiki/work && claude -p "Process my inbox, then lint the vault"
+```
+
+Schedule brief and enrich freely. Think harder before scheduling
+`wiki-graph-update` — unattended writes are exactly what the `git diff` review
+exists for, and an unreviewed backlog defeats it.
+
+---
+
+## Troubleshooting
+
+**"no .wiki.yml found"** — you are outside a vault. `cd` into one. This is the
+guardrail working; do not create a stray manifest to silence it.
+
+**`wiki-search: command not found`** — `~/.local/bin` is not on your `PATH`. See
+Install.
+
+**Search finds nothing you know is there** — it is lexical, not semantic. Try
+the exact words the note uses, or an alias. Then fix the cause: add the term and
+the alternate names to the page's `aliases`. Recall you add to the vault is
+permanent; a cleverer query is not.
+
+**Lint fails after a rename** — renaming moves the file and orphans every
+inbound `[[link]]`. Ask `wiki-doctor` to do renames; it rewrites the links, adds
+the old name to `aliases`, and keeps `id` stable.
+
+**The agent wrote something wrong** — `git revert`, then check whether the claim
+had a source backlink. An unsourced claim in a derived section is the tell, and
+`wiki-lint -w` lists them all.
+
+**Two pages for the same person** — `wiki-doctor` merges them, keeping the older
+`id` and carrying source backlinks across.

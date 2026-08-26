@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""wiki-search - lexical-first retrieval over a wiki vault. Implements ADR-0004.
+
+BM25 scored at section granularity over the raw .md files. No index, no
+embeddings, no daemon: results reflect the files as they are on disk right now,
+including uncommitted edits. Optional 1-hop [[link]] expansion recovers the
+neighbours a lexical match alone would miss.
+
+  wiki-search "atlas migration"              # rank sections across the vault
+  wiki-search -t person "payments oncall"    # scope to People/
+  wiki-search --expand "ATLAS-4417"          # follow [[links]] one hop
+  wiki-search --json -k 5 "q3 planning"      # machine-readable, for skills
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+TYPE_DIRS = {
+    "person": "People", "people": "People",
+    "team": "Teams", "teams": "Teams",
+    "project": "Projects", "projects": "Projects",
+    "service": "Services", "services": "Services",
+    "company": "Companies", "companies": "Companies",
+    "topic": "Topics", "topics": "Topics",
+    "daily": "Daily", "inbox": "Inbox",
+}
+SKIP_DIRS = {".git", ".obsidian", "Assets", "node_modules", ".venv", ".trash"}
+TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
+LINK_RE = re.compile(r"\[\[([^\]|#]+)")
+H2_RE = re.compile(r"^##\s+(.*?)\s*$")
+K1, B = 1.5, 0.75
+TITLE_BOOST = 2.5   # a query term matching a page name/alias is worth ~2.5 body hits
+
+
+def find_vault(start: Path) -> Path | None:
+    for d in [start.resolve(), *start.resolve().parents]:
+        if (d / ".wiki.yml").is_file():
+            return d
+    return None
+
+
+def tokenize(text: str) -> list[str]:
+    return TOKEN_RE.findall(text.lower())
+
+
+def split_frontmatter(text: str) -> tuple[str, str]:
+    if not text.startswith("---"):
+        return "", text
+    end = text.find("\n---", 3)
+    if end == -1:
+        return "", text
+    nl = text.find("\n", end + 1)
+    return text[3:end], text[nl + 1:] if nl != -1 else ""
+
+
+def fm_field(fm: str, key: str) -> list[str]:
+    """Minimal YAML scalar/list reader. Avoids a PyYAML dependency (ADR-0004)."""
+    out: list[str] = []
+    lines = fm.splitlines()
+    for i, line in enumerate(lines):
+        if not line.startswith(f"{key}:"):
+            continue
+        inline = line[len(key) + 1:].strip()
+        if inline.startswith("[") and inline.endswith("]"):
+            out += [s.strip().strip("\"'") for s in inline[1:-1].split(",") if s.strip()]
+        elif inline:
+            out.append(inline.strip("\"'"))
+        for nxt in lines[i + 1:]:
+            if nxt.startswith("  - ") or nxt.startswith("- "):
+                out.append(nxt.split("- ", 1)[1].strip().strip("\"'"))
+            elif nxt.strip() and not nxt.startswith(" "):
+                break
+        break
+    return [s for s in out if s]
+
+
+class Unit:
+    """One H2 section of one file - the retrieval granule."""
+    __slots__ = ("path", "rel", "header", "line", "body", "tf", "length", "title_tokens")
+
+    def __init__(self, path, rel, header, line, body, title_tokens):
+        self.path, self.rel, self.header, self.line = path, rel, header, line
+        self.body = body
+        self.title_tokens = title_tokens
+        toks = tokenize(body)
+        self.tf = Counter(toks)
+        self.length = max(len(toks), 1)
+
+
+def load_units(root: Path, globs: list[str] | None):
+    """-> (units, name->path index, file->outbound links, file count)"""
+    units: list[Unit] = []
+    names: dict[str, Path] = {}
+    links: dict[Path, list[str]] = {}
+    nfiles = 0
+    roots = [root / g for g in globs] if globs else [root]
+    seen: set[Path] = set()
+    for base in roots:
+        if not base.exists():
+            continue
+        for path in sorted(base.rglob("*.md")):
+            if path in seen or any(p in SKIP_DIRS for p in path.parts):
+                continue
+            seen.add(path)
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            nfiles += 1
+            rel = str(path.relative_to(root))
+            fm, body = split_frontmatter(text)
+            links[path] = [t.strip() for t in LINK_RE.findall(body)]
+            stem = path.stem
+            aliases = fm_field(fm, "aliases") + fm_field(fm, "name")
+            title_tokens = set(tokenize(stem)) | {t for a in aliases for t in tokenize(a)}
+            names[stem.lower()] = path
+            for a in aliases:
+                names.setdefault(a.lower(), path)
+
+            offset = text.count("\n", 0, len(text) - len(body)) + 1 if body else 1
+            header, buf, start = "(intro)", [], offset
+            if fm.strip():
+                units.append(Unit(path, rel, "(frontmatter)", 1, fm, title_tokens))
+            for i, line in enumerate(body.splitlines()):
+                m = H2_RE.match(line)
+                if m:
+                    if buf:
+                        units.append(Unit(path, rel, header, start, "\n".join(buf), title_tokens))
+                    header, buf, start = m.group(1), [], offset + i
+                else:
+                    buf.append(line)
+            if buf:
+                units.append(Unit(path, rel, header, start, "\n".join(buf), title_tokens))
+    return units, names, links, nfiles
+
+
+def bm25(units: list[Unit], query: list[str]) -> list[tuple[float, Unit]]:
+    n = len(units)
+    if not n:
+        return []
+    avgdl = sum(u.length for u in units) / n
+    df = Counter()
+    qset = set(query)
+    for u in units:
+        for t in qset:
+            if u.tf.get(t):
+                df[t] += 1
+    scored = []
+    for u in units:
+        s = 0.0
+        for t in query:
+            f = u.tf.get(t, 0)
+            if f:
+                idf = math.log(1 + (n - df[t] + 0.5) / (df[t] + 0.5))
+                s += idf * (f * (K1 + 1)) / (f + K1 * (1 - B + B * u.length / avgdl))
+            if t in u.title_tokens:
+                s += TITLE_BOOST
+        if s > 0:
+            scored.append((s, u))
+    scored.sort(key=lambda x: (-x[0], x[1].rel, x[1].line))
+    return scored
+
+
+def snippet(u: Unit, query: set[str], maxlines: int, full: bool) -> list[str]:
+    lines = [l for l in u.body.splitlines() if l.strip()]
+    if full:
+        return lines
+    hits = [l for l in lines if query & set(tokenize(l))]
+    return (hits or lines)[:maxlines]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="wiki-search", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("query", nargs="+")
+    ap.add_argument("-t", "--type", action="append", default=[],
+                    help="scope to an entity type (person, project, service, ...); repeatable")
+    ap.add_argument("-k", "--top", type=int, default=8, help="results to return (default 8)")
+    ap.add_argument("-n", "--lines", type=int, default=6, help="snippet lines per hit (default 6)")
+    ap.add_argument("-s", "--section", action="append", default=[],
+                    help="only sections whose H2 matches (case-insensitive substring)")
+    ap.add_argument("--expand", action="store_true", help="add 1-hop [[link]] neighbours")
+    ap.add_argument("--full", action="store_true", help="print whole matching section")
+    ap.add_argument("--files", action="store_true", help="print matching paths only")
+    ap.add_argument("--json", action="store_true", help="machine-readable output")
+    ap.add_argument("-C", "--vault", type=Path, default=Path.cwd())
+    args = ap.parse_args()
+
+    root = find_vault(args.vault)
+    if root is None:
+        print(f"wiki-search: no .wiki.yml found at or above {args.vault.resolve()}\n"
+              f"  run from inside a vault, or pass -C /path/to/vault", file=sys.stderr)
+        return 2
+
+    globs = [TYPE_DIRS[t.lower()] for t in args.type if t.lower() in TYPE_DIRS] or None
+    unknown = [t for t in args.type if t.lower() not in TYPE_DIRS]
+    if unknown:
+        print(f"wiki-search: unknown type(s) {unknown}; known: {sorted(set(TYPE_DIRS))}", file=sys.stderr)
+        return 2
+
+    units, names, links, nfiles = load_units(root, globs)
+    if args.section:
+        want = [s.lower() for s in args.section]
+        units = [u for u in units if any(w in u.header.lower() for w in want)]
+
+    query = tokenize(" ".join(args.query))
+    qset = set(query)
+    scored = bm25(units, query)[:args.top]
+
+    expanded = []
+    if args.expand and scored:
+        seen_paths = {u.path for _, u in scored}
+        for _, u in scored:
+            for target in links.get(u.path, []):
+                p = names.get(target.lower()) or names.get(Path(target).stem.lower())
+                if p and p not in seen_paths:
+                    seen_paths.add(p)
+                    best = next((c for c in units if c.path == p and c.body.strip()
+                                 and c.header not in ("(frontmatter)", "(intro)")), None)
+                    if best:
+                        expanded.append((target, best))
+
+    if args.json:
+        out = {
+            "vault": str(root), "query": " ".join(args.query),
+            "corpus": {"files": nfiles, "sections": len(units)},
+            "hits": [{"score": round(s, 3), "path": u.rel, "line": u.line,
+                      "section": u.header, "snippet": snippet(u, qset, args.lines, args.full)}
+                     for s, u in scored],
+            "expanded": [{"via": via, "path": u.rel, "line": u.line, "section": u.header,
+                          "snippet": snippet(u, qset, args.lines, args.full)}
+                         for via, u in expanded],
+        }
+        json.dump(out, sys.stdout, indent=2, ensure_ascii=False)
+        print()
+        return 0 if scored else 1
+
+    if args.files:
+        for p in dict.fromkeys(u.rel for _, u in scored):
+            print(p)
+        return 0 if scored else 1
+
+    print(f"vault {root}  |  {nfiles} files, {len(units)} sections  |  query: {' '.join(args.query)}")
+    if not scored:
+        print("\n0 hits. The vault has nothing matching these terms - say so rather than "
+              "answering from memory. Try fewer terms, an alias, or drop -t/-s scoping.")
+        return 1
+    for i, (s, u) in enumerate(scored, 1):
+        print(f"\n{i:>2}  {s:6.2f}  {u.rel}:{u.line}  ## {u.header}")
+        for line in snippet(u, qset, args.lines, args.full):
+            print(f"        {line}")
+    for via, u in expanded:
+        print(f"\n  ->  via [[{via}]]  {u.rel}:{u.line}  ## {u.header}")
+        for line in snippet(u, qset, args.lines, args.full):
+            print(f"        {line}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

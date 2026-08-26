@@ -1,0 +1,28 @@
+# Vault manifest (ADR-0001). Its presence marks the vault root: every wiki-*
+# skill walks up from cwd to find this file, and refuses to write without one.
+#
+# This is an agent-facing guardrail, NOT a security boundary. The real boundary
+# is that this vault is a separate directory tree with its own git remote.
+# Do not add a field here and believe it enforces anything.
+
+id: work                  # short, unique across your vaults
+name: Work Wiki
+class: work               # work | personal — drives the confirmations skills make
+created: 2026-08-26
+
+policy:
+  # Agents never open a second vault in one session. Kept here so the rule is
+  # visible where the agent looks, not only in the skill.
+  cross_vault_read: false
+
+  # Where content from this vault may go. Skills surface this before anything
+  # leaves the machine; the human decides.
+  egress:
+    allowed: []           # e.g. [company-git-remote]
+    denied: [public-web, personal-vault]
+
+  # Never capture these into this vault, even if pasted.
+  never_capture:
+    - credentials
+    - api-keys
+    - customer-pii

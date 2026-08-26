@@ -1,0 +1,9 @@
+#!/bin/sh
+# Refuse to commit a vault that violates the schema (ADR-0003).
+# Bypass with --no-verify when you genuinely need to; it is not a lock.
+command -v wiki-lint >/dev/null 2>&1 || exit 0
+wiki-lint || {
+  echo ""
+  echo "pre-commit: vault has schema errors. Fix them, or commit with --no-verify."
+  exit 1
+}

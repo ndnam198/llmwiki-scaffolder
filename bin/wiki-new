@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""wiki-new - scaffold an entity page from a template. Implements ADR-0002/0003.
+
+Resolves the canonical path from type + name (never guesses), refuses to
+overwrite, and fills id/name/aliases/updated so the page passes wiki-lint on
+creation.
+
+  wiki-new person "Jonathan Smith" --alias John --alias "Smith san"
+  wiki-new project "Atlas Migration" --alias ATLAS
+  wiki-new daily                       # today's daily note
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import unicodedata
+from datetime import date
+from pathlib import Path
+
+
+def find_vault(start: Path) -> Path | None:
+    for d in [start.resolve(), *start.resolve().parents]:
+        if (d / ".wiki.yml").is_file():
+            return d
+    return None
+
+
+def load_schema(root: Path) -> dict:
+    for cand in (root / ".wiki" / "schema.json",
+                 Path(__file__).resolve().parent.parent / "templates" / "schema.json"):
+        if cand.is_file():
+            return json.loads(cand.read_text())
+    raise SystemExit("wiki-new: schema.json not found")
+
+
+def slug(name: str) -> str:
+    n = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", n.lower())).strip("-")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="wiki-new", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("type")
+    ap.add_argument("name", nargs="?")
+    ap.add_argument("-a", "--alias", action="append", default=[])
+    ap.add_argument("-C", "--vault", type=Path, default=Path.cwd())
+    ap.add_argument("--print", dest="to_stdout", action="store_true", help="print instead of writing")
+    args = ap.parse_args()
+
+    root = find_vault(args.vault)
+    if root is None:
+        print(f"wiki-new: no .wiki.yml at or above {args.vault.resolve()}", file=sys.stderr)
+        return 2
+    schema = load_schema(root)
+    etype = args.type.lower()
+    if etype not in schema["types"]:
+        print(f"wiki-new: unknown type '{etype}'; known: {', '.join(sorted(schema['types']))}",
+              file=sys.stderr)
+        return 2
+    spec = schema["types"][etype]
+    today = date.today().isoformat()
+    name = args.name or (today if etype == "daily" else None)
+    if not name:
+        print("wiki-new: name required for this type", file=sys.stderr)
+        return 2
+
+    path = root / spec["dir"] / f"{name}.md"
+    if path.exists() and not args.to_stdout:
+        print(f"wiki-new: {path.relative_to(root)} already exists - edit it, do not duplicate",
+              file=sys.stderr)
+        return 1
+
+    aliases = "\n".join(f"  - {a}" for a in args.alias) or "  []"
+    if args.alias:
+        aliases = "\n" + aliases
+    else:
+        aliases = " []"
+    body = "\n".join(f"## {s}\n" for s in spec["sections"])
+    doc = (f"---\nid: {etype}-{slug(name)}\ntype: {etype}\nname: {name}\n"
+           f"aliases:{aliases}\nupdated: {today}\nstatus: active\n---\n\n{body}")
+
+    if args.to_stdout:
+        sys.stdout.write(doc)
+        return 0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(doc, encoding="utf-8")
+    print(path.relative_to(root))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

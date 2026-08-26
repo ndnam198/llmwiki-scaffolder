@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "_comment": "Single source of truth for ADR-0003. bin/wiki-lint enforces it; bin/wiki-new instantiates it; skills/wiki-core/SKILL.md documents it. Change all three together.",
+  "required_frontmatter": ["id", "type", "name", "aliases", "updated"],
+  "list_fields": ["aliases", "tags", "members", "owners", "projects"],
+  "types": {
+    "person": {
+      "dir": "People",
+      "sections": ["Role", "Work", "Context", "Timeline", "Links"],
+      "derived": ["Work", "Timeline"],
+      "optional_frontmatter": ["team", "company", "email", "handles", "tags", "status"]
+    },
+    "team": {
+      "dir": "Teams",
+      "sections": ["Charter", "Members", "Work", "Timeline", "Links"],
+      "derived": ["Work", "Timeline"],
+      "optional_frontmatter": ["members", "owners", "company", "tags", "status"]
+    },
+    "project": {
+      "dir": "Projects",
+      "sections": ["Goal", "Status", "Decisions", "Timeline", "Links"],
+      "derived": ["Status", "Decisions", "Timeline"],
+      "optional_frontmatter": ["owners", "team", "services", "tags", "status", "started", "ended"]
+    },
+    "service": {
+      "dir": "Services",
+      "sections": ["Purpose", "Interfaces", "Operations", "Timeline", "Links"],
+      "derived": ["Operations", "Timeline"],
+      "optional_frontmatter": ["owners", "team", "repo", "runbook", "tags", "status"]
+    },
+    "company": {
+      "dir": "Companies",
+      "sections": ["Profile", "Relationship", "Timeline", "Links"],
+      "derived": ["Relationship", "Timeline"],
+      "optional_frontmatter": ["people", "projects", "tags", "status"]
+    },
+    "topic": {
+      "dir": "Topics",
+      "sections": ["Summary", "Notes", "Timeline", "Links"],
+      "derived": ["Timeline"],
+      "optional_frontmatter": ["tags", "status"]
+    },
+    "daily": {
+      "dir": "Daily",
+      "sections": ["Log", "Meetings", "Captured", "Follow-ups"],
+      "derived": [],
+      "raw": true,
+      "optional_frontmatter": ["tags"]
+    }
+  }
+}
