@@ -45,6 +45,53 @@ install_pack() {
   done
 }
 
+# Point a vault's shared, non-data files back at this repo. Idempotent, and
+# safe to re-run - it is also how a vault is repaired after the repo moves.
+link_shared() {
+  local dest="$1"
+  mkdir -p "$dest/.wiki" "$dest/.githooks"
+  ln -sfn "$REPO/templates/schema.json"        "$dest/.wiki/schema.json"
+  ln -sfn "$REPO/vault-template/.githooks/pre-commit" "$dest/.githooks/pre-commit"
+
+  if [ -d "$dest/.git" ]; then
+    git -C "$dest" config core.hooksPath .githooks
+    # These symlinks are machine-local wiring, not vault content. Committing
+    # them would ship absolute paths to whoever clones the vault, and break on
+    # any machine where the repo lives elsewhere. install.sh sync recreates
+    # them, so git never needs to carry them. .git/info/exclude keeps this out
+    # of the user's own .gitignore.
+    local ex="$dest/.git/info/exclude"
+    mkdir -p "$(dirname "$ex")"
+    for pat in "/.wiki/" "/.githooks/"; do
+      grep -qxF "$pat" "$ex" 2>/dev/null || echo "$pat" >> "$ex"
+    done
+    git -C "$dest" rm -r --cached --quiet --ignore-unmatch .wiki .githooks 2>/dev/null || true
+  fi
+  return 0
+}
+
+# Update existing vaults after this repo changes or moves.
+sync_vaults() {
+  [ "$#" -gt 0 ] || { echo "usage: install.sh sync <vault-path>..." >&2; exit 2; }
+  install_pack
+  echo
+  for dest in "$@"; do
+    if [ ! -f "$dest/.wiki.yml" ]; then
+      log "skip   $dest - not a vault (no .wiki.yml)"
+      continue
+    fi
+    link_shared "$dest"
+    log "synced $dest"
+    # CLAUDE.md is per-vault and never overwritten - but an old one that
+    # duplicates the contract will contradict wiki-core as wiki-core evolves.
+    if grep -q "Non-negotiable" "$dest/CLAUDE.md" 2>/dev/null; then
+      log "  WARNING: CLAUDE.md restates the wiki-core contract and has drifted."
+      log "  Replace its generic half with a pointer - see vault-template/CLAUDE.md."
+      log "  Your own 'Vault-specific notes' section is worth keeping."
+    fi
+  done
+}
+
 init_vault() {
   local dest="${1:?usage: install.sh vault <path> <work|personal>}"
   local class="${2:?usage: install.sh vault <path> <work|personal>}"
@@ -56,9 +103,9 @@ init_vault() {
   # -n so an existing directory is never clobbered
   cp -Rn "$REPO/vault-template/." "$dest/"
 
-  # Vault carries its own schema pointer so wiki-lint works even outside the repo.
-  mkdir -p "$dest/.wiki"
-  ln -sfn "$REPO/templates/schema.json" "$dest/.wiki/schema.json"
+  # Tooling is linked, not copied, so fixes reach existing vaults (ADR-0006).
+  # Only .wiki.yml and CLAUDE.md stay real files - they are per-vault data.
+  link_shared "$dest"
 
   local today; today="$(date +%Y-%m-%d)"
   python3 - "$dest/.wiki.yml" "$id" "$class" "$today" <<'PY'
@@ -94,5 +141,7 @@ PY
 case "${1:-install}" in
   install) install_pack ;;
   vault)   shift; init_vault "$@" ;;
-  *) echo "usage: install.sh [install | vault <path> <work|personal>]" >&2; exit 2 ;;
+  sync)    shift; sync_vaults "$@" ;;
+  *) echo "usage: install.sh [install | vault <path> <work|personal> | sync <vault>...]" >&2
+     exit 2 ;;
 esac

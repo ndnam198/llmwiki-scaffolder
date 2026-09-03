@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""wiki-todo - open todos across the vault's daily notes, oldest first.
+
+Todos are never copied forward. Each one lives in the daily note where you
+wrote it, and this derives the open set by scanning. One source of truth per
+todo, and age comes for free.
+
+  wiki-todo                      # open todos, oldest first
+  wiki-todo --owner "John"       # only todos naming an owner
+  wiki-todo --done --since 7     # what got closed in the last week
+
+Ingestion state of documents is a different question - see wiki-digest.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from datetime import date
+from pathlib import Path
+
+TODO_RE = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s*(.+?)\s*$")
+LINK_RE = re.compile(r"\[\[([^\]|#]+)")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ALIAS_RE = re.compile(r"^aliases:\s*(.*)$", re.M)
+ENTITY_DIRS = ("People", "Teams", "Projects", "Services", "Companies", "Topics")
+
+
+def find_vault(start: Path) -> Path | None:
+    for d in [start.resolve(), *start.resolve().parents]:
+        if (d / ".wiki.yml").is_file():
+            return d
+    return None
+
+
+def resolve_owner(root: Path, needle: str) -> set[str]:
+    """Map a name or alias to canonical page names, so -o John finds [[Jonathan Smith]].
+
+    Name resolution goes through aliases everywhere else in this system
+    (wiki-core section 4); this tool must not be the exception.
+    """
+    needle = needle.lower()
+    canon: set[str] = set()
+    for d in ENTITY_DIRS:
+        for page in (root / d).glob("*.md"):
+            names = [page.stem]
+            head = page.read_text(encoding="utf-8", errors="replace").split("\n---", 1)[0]
+            m = ALIAS_RE.search(head)
+            if m:
+                inline = m.group(1).strip()
+                if inline.startswith("[") and inline.endswith("]"):
+                    names += [x.strip().strip("\"'") for x in inline[1:-1].split(",")]
+                for line in head.splitlines():
+                    if line.startswith("  - ") or line.startswith("- "):
+                        names.append(line.split("- ", 1)[1].strip().strip("\"'"))
+            if any(needle in n.lower() for n in names if n):
+                canon.add(page.stem.lower())
+    return canon
+
+
+def daily_notes(root: Path):
+    for p in sorted((root / "Daily").glob("*.md")):
+        if DATE_RE.match(p.stem):
+            yield p, date.fromisoformat(p.stem)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="wiki-todo", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("-o", "--owner", help="only todos linking this name (substring, case-insensitive)")
+    ap.add_argument("-d", "--done", action="store_true", help="show completed instead of open")
+    ap.add_argument("--since", type=int, metavar="DAYS", help="only notes from the last N days")
+    ap.add_argument("-C", "--vault", type=Path, default=Path.cwd())
+    args = ap.parse_args()
+
+    root = find_vault(args.vault)
+    if root is None:
+        print(f"wiki-todo: no .wiki.yml at or above {args.vault.resolve()}", file=sys.stderr)
+        return 2
+    if not (root / "Daily").is_dir():
+        print(f"wiki-todo: no Daily/ in {root}", file=sys.stderr)
+        return 2
+
+    today = date.today()
+
+    want_done = args.done
+    canon = resolve_owner(root, args.owner) if args.owner else set()
+    if args.owner and not canon:
+        print(f"wiki-todo: no entity matches '{args.owner}' - matching link text literally",
+              file=sys.stderr)
+    rows = []
+    for path, d in daily_notes(root):
+        if args.since and (today - d).days > args.since:
+            continue
+        for i, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            m = TODO_RE.match(line)
+            if not m:
+                continue
+            checked = m.group(1).lower() == "x"
+            if checked != want_done:
+                continue
+            text = m.group(2)
+            owners = LINK_RE.findall(text)
+            if args.owner:
+                targets = {Path(o.strip()).stem.lower() for o in owners}
+                literal = any(args.owner.lower() in o.lower() for o in owners)
+                if not (targets & canon or literal):
+                    continue
+            rows.append(((today - d).days, d, path.relative_to(root), i, text))
+
+    if not rows:
+        state = "completed" if want_done else "open"
+        print(f"no {state} todos found" + (f" for owner matching '{args.owner}'" if args.owner else ""))
+        return 1
+
+    rows.sort(key=lambda r: (-r[0], str(r[2]), r[3]))
+    label = "completed" if want_done else "open"
+    print(f"{len(rows)} {label} todo(s) in {root}\n")
+    for age, d, rel, line, text in rows:
+        flag = "  " if age < 7 or want_done else "! "
+        print(f"{flag}{age:>4}d  {rel}:{line}  {text}")
+    if not want_done:
+        aged = sum(1 for r in rows if r[0] >= 7)
+        if aged:
+            print(f"\n! {aged} open more than a week - close, delegate, or delete them")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

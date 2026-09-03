@@ -16,10 +16,10 @@ Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution and write safet
 
 2. **Find unprocessed binaries.**
    ```bash
-   fd -e pdf -e png -e jpg -e jpeg -e webp . Inbox/ Assets/
+   wiki-digest        # anything marked RAW needs extraction
    ```
-   Already processed = a `.md` sidecar exists next to it. Skip those unless the
-   user asks for a redo.
+   `RAW` means no text exists for it yet. Skip anything already `EXTRACTED` or
+   `DIGESTED` unless the user asks for a redo.
 
 3. **Extract, by type:**
 
@@ -62,6 +62,14 @@ Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution and write safet
    - [[Atlas Migration]]
    ```
    Keep the original binary. The sidecar is derived, the binary is the source.
+
+   **`source:` is mandatory** — the vault-relative path of the binary. It is
+   what lets `wiki-digest` see the binary as extracted; omit it and every
+   future sweep re-extracts the same file.
+
+   **Do not set `digested:`.** Extraction is not digestion: the text is
+   searchable now, but its facts are not in the graph until
+   `wiki-graph-update` promotes them and sets that marker.
 
 5. **Link it into the graph.** Add `[[links]]` under `## Links` to entities the
    document mentions, resolving each with `wiki-search` first. This is what makes

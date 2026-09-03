@@ -53,6 +53,14 @@ Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution and write safet
    ```markdown
    - [ ] [[Jonathan Smith]] confirm ATLAS-4417 owner
    ```
+   Link the owner even when it is the user — `wiki-todo -o <name>` filters on
+   those links, and an unowned todo is invisible to that filter.
+
+   **Closing a todo** is the one edit permitted to a raw note: flip `- [ ]` to
+   `- [x]` **in the note where it was written**, leaving the text unchanged.
+   Never re-type it into today's note and never delete it — todos are not
+   copied forward, they are derived by `wiki-todo` from wherever they live.
+   To find one: `wiki-todo -o "John"`.
 
 6. **Commit** with the marker from `wiki-core` §8.
 

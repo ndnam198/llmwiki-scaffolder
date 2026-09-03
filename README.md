@@ -135,6 +135,61 @@ look. `git revert` undoes a bad run.
 Drop PDFs and screenshots into `Inbox/`, and this converts them into linked
 Markdown sidecars. A PDF that is not extracted scores zero on every search.
 
+### Daily todos
+
+Keep them in the day's note under `## Follow-ups`, not in a separate file — the
+slot is already in the schema, the linter covers it, and it is where
+`wiki-graph-update` already looks:
+
+```markdown
+## Follow-ups
+- [ ] [[Jonathan Smith]] confirm the ATLAS-4417 owner
+- [ ] Draft the migration RFC
+```
+
+**Todos are never copied forward.** An unfinished one stays in the note where
+you wrote it; `wiki-todo` derives the open set by scanning `Daily/`. That keeps
+one source of truth per todo and gives you its real age — which is the number
+that actually tells you something:
+
+```bash
+wiki-todo
+#  !   20d  Daily/2026-08-14.md:18  Chase [[Jonathan Smith]] on ATLAS-4417 owner
+#       1d  Daily/2026-09-02.md:16  Draft the migration RFC
+```
+
+Close one by flipping `- [ ]` to `- [x]` **in its original note**. That is the
+only edit permitted to a raw note, and the text must not change.
+
+### Is this document digested?
+
+Two independent states, both **derived** — nothing to keep in sync by hand:
+
+```bash
+wiki-digest
+#   RAW          0d  Inbox/atlas-spec.pdf   -> wiki-enrich
+#   EXTRACTED    1d  Daily/2026-09-02.md    -> wiki-graph-update
+#   EXTRACTED    0d  Inbox/whiteboard.png   -> via Inbox/whiteboard.md -> wiki-graph-update
+#
+#   1 need extraction   → "process my inbox"  (wiki-enrich)
+#   2 need promotion    → "update the wiki from <path>"  (wiki-graph-update)
+```
+
+| State | Means | Fix |
+|---|---|---|
+| `RAW` | a binary with no text yet — scores zero on every search | `wiki-enrich` |
+| `EXTRACTED` | text exists, facts not in the graph yet | `wiki-graph-update` |
+| `DIGESTED` | carries `digested: <date>` | done |
+
+**Extraction is not digestion.** A PDF converted to Markdown is searchable, but
+its facts are not on any entity page until something promotes them.
+
+State comes from two frontmatter fields: `source:` on a sidecar (the binary it
+came from — without it, that binary looks permanently un-extracted and gets
+re-processed on every sweep) and `digested:` set by whoever promotes it. The
+marker is written **even when nothing was worth promoting**, so "reviewed,
+nothing to add" is distinguishable from "never processed".
+
 ### Any time — ask
 > "What did we decide about the Atlas cutover?"
 > "Who owns the payments gateway?"
@@ -171,6 +226,15 @@ wiki-new daily
 
 wiki-lint          # schema, links, ids — exits non-zero on error
 wiki-lint -w       # plus orphans, stale pages, unsourced claims
+
+wiki-todo                     # open todos across Daily/, oldest first, with age
+wiki-todo -o "John"           # filter by owner (resolves through aliases)
+wiki-todo --done --since 7    # what got closed this week
+
+wiki-digest                   # documents not yet extracted or promoted
+wiki-digest --all             # every source document with its state
+wiki-digest --older 7         # outstanding for more than a week
+wiki-digest --paths           # bare paths, for scripting a batch run
 ```
 
 All three resolve the vault from the current directory, or take `-C <path>`.
@@ -206,9 +270,23 @@ In an interactive Claude Code session use `/schedule`, or drive the CLI from
 0 19 * * 1-5 cd ~/wiki/work && claude -p "Process my inbox, then lint the vault"
 ```
 
+```bash
+0 22 * * * cd ~/wiki/work && claude -p "Run wiki-digest and process everything outstanding, then commit"
+```
+
 Schedule brief and enrich freely. Think harder before scheduling
 `wiki-graph-update` — unattended writes are exactly what the `git diff` review
-exists for, and an unreviewed backlog defeats it.
+exists for, and an unreviewed backlog defeats it. If you do schedule the nightly
+digest, have the morning brief report unreviewed agent commits so the review
+habit is forced rather than hoped for:
+
+```bash
+git -C ~/wiki/work log --oneline --author=Claude HEAD ^HEAD@{1.day.ago}
+```
+
+`digested:` in a daily note's frontmatter is what makes "everything outstanding"
+a real query. It is set even when nothing was worth promoting, so
+"reviewed, nothing to add" is distinguishable from "never processed".
 
 ---
 

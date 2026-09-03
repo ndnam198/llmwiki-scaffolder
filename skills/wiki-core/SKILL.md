@@ -107,6 +107,17 @@ Append to the end of a section. Never edit, reword, summarise in place, or
 delete an existing line. This is the provenance layer; if it is not faithful,
 nothing derived from it can be trusted.
 
+Two bounded exceptions, and no others:
+- **Checkbox state.** `- [ ]` may become `- [x]`. The line's *text* must not
+  change. A todo is a fact whose state moves; recording that move is not
+  rewriting history, and re-typing the line elsewhere would fork it.
+- **The `digested:` frontmatter marker** (see below). Frontmatter is metadata
+  about the note, not content of it.
+
+Todos are **never copied forward** to a new day. An unfinished todo stays in the
+note where you wrote it, and `wiki-todo` derives the open set by scanning. One
+source of truth per todo, and its true age for free.
+
 **Derived — all entity pages: merge, never regenerate.**
 1. Read the page first. Always.
 2. Append into the correct existing H2 section. Do not rewrite the file.
@@ -118,10 +129,38 @@ nothing derived from it can be trusted.
 5. Never delete a human-written line. If new information contradicts an old
    line, append the new one with its date and source; let the reader see both.
 6. Bump `updated:` to today.
+7. **Mark the source digested.** After promoting *any* source document — a
+   daily note, an extracted PDF sidecar, a loose file from `Inbox/` — add
+   `digested: 2026-08-30` to that document's frontmatter. This is the one edit
+   to a raw note that is permitted, and it is what makes `wiki-digest`
+   answerable. Set it even when nothing was worth promoting: "considered,
+   nothing to add" and "never looked at" must not be the same state.
 
 **Record only what the source says.** No inference presented as fact, no
 plausible filler. If a transcript is ambiguous, capture the ambiguity
 ("unclear whether X or Y") rather than resolving it silently.
+
+## 5a. Document lifecycle
+
+Every document that arrives from outside passes through two independent states,
+both **derived** rather than tracked by hand (`wiki-digest`):
+
+| State | Means | Next |
+|---|---|---|
+| `RAW` | a binary with no text yet — invisible to search | `wiki-enrich` |
+| `EXTRACTED` | text exists, not yet in the graph | `wiki-graph-update` |
+| `DIGESTED` | carries `digested: <date>` | done |
+
+Two frontmatter fields make this work, and both are mandatory when you create
+an extraction:
+
+- **`source:`** on a sidecar — the vault-relative path of the binary it came
+  from. Without it the binary looks permanently un-extracted, and enrichment
+  runs again on every sweep.
+- **`digested:`** — set by whoever promotes it, always, even on a no-op.
+
+Extraction is **not** digestion. A PDF turned into Markdown is searchable but
+its facts are not in the graph yet; only `wiki-graph-update` sets `digested:`.
 
 ## 6. Cross-vault (ADR-0007)
 
@@ -141,6 +180,8 @@ wiki-search -t person --expand "John"  # type-scoped + 1-hop graph
 wiki-search --json -k 5 "q3 planning"  # structured, for chaining
 wiki-new person "Jonathan Smith" -a John   # scaffold a schema-valid page
 wiki-lint -w                           # validate before committing
+wiki-todo                              # open todos across Daily/, oldest first
+wiki-digest                            # documents not yet extracted or promoted
 ```
 
 `rg` remains the escape hatch for exact-string work. Reach for it when you need

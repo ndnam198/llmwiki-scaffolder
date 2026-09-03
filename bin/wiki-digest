@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""wiki-digest - ingestion state of every source document in the vault.
+
+A document passes through two independent states, and both are derived here
+rather than tracked by hand:
+
+  RAW        a binary with no text yet          -> run wiki-enrich
+  EXTRACTED  text exists, not yet in the graph  -> run wiki-graph-update
+  DIGESTED   promoted; carries digested: <date>
+
+"Digested" means an agent has considered it for promotion - not that it
+produced claims. A note reviewed with nothing worth promoting is still
+digested, which is why the marker is written even when the graph does not
+change: "reviewed, nothing to add" must be distinguishable from "never seen".
+
+  wiki-digest                # everything outstanding
+  wiki-digest --all          # every source document with its state
+  wiki-digest --older 7      # outstanding for more than a week
+  wiki-digest --paths        # bare paths, for scripting a batch run
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from datetime import date
+from pathlib import Path
+
+SKIP_DIRS = {".git", ".obsidian", "node_modules", ".venv", ".trash", ".wiki", ".githooks"}
+TEXT_EXT = {".md", ".markdown", ".txt"}
+DIGESTED_RE = re.compile(r"^digested:\s*(\S+)\s*$", re.M)
+SOURCE_RE = re.compile(r"^source:\s*(.+?)\s*$", re.M)
+DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
+# Directories holding material that arrives from outside and must be digested.
+SOURCE_DIRS = ("Daily", "Inbox", "Assets")
+
+
+def find_vault(start: Path) -> Path | None:
+    for d in [start.resolve(), *start.resolve().parents]:
+        if (d / ".wiki.yml").is_file():
+            return d
+    return None
+
+
+def frontmatter(path: Path) -> str:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    if not text.startswith("---"):
+        return ""
+    end = text.find("\n---", 3)
+    return text[3:end] if end != -1 else ""
+
+
+def scan(root: Path):
+    """-> (records, extracted_sources) where a record is (state, when, path, hint)."""
+    # Any page anywhere may declare `source:`; that page IS the extraction of it.
+    extracted: set[str] = set()
+    sidecar_of: dict[str, Path] = {}
+    is_sidecar: set[Path] = set()   # pages that are an extraction of something else
+    for page in root.rglob("*.md"):
+        if any(p in SKIP_DIRS for p in page.parts):
+            continue
+        m = SOURCE_RE.search(frontmatter(page))
+        if m:
+            src = m.group(1).strip().strip("\"'")
+            extracted.add(src)
+            sidecar_of[src] = page
+            if (root / src).exists():
+                # Represented by its source's row; not an independent document.
+                is_sidecar.add(page.resolve())
+
+    records = []
+    for d in SOURCE_DIRS:
+        base = root / d
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if not path.is_file() or path.name.startswith("."):
+                continue
+            if any(p in SKIP_DIRS for p in path.parts):
+                continue
+            rel = str(path.relative_to(root))
+
+            if path.suffix.lower() in TEXT_EXT:
+                if path.resolve() in is_sidecar:
+                    continue
+                fm = frontmatter(path)
+                m = DIGESTED_RE.search(fm)
+                if m:
+                    records.append(("DIGESTED", m.group(1), rel, ""))
+                else:
+                    records.append(("EXTRACTED", None, rel, "wiki-graph-update"))
+            else:
+                # A binary. Extracted if any page claims it, or a .md sits beside it.
+                beside = path.with_suffix(".md")
+                if rel in extracted or beside.exists():
+                    side = sidecar_of.get(rel, beside)
+                    sfm = frontmatter(side) if side.exists() else ""
+                    m = DIGESTED_RE.search(sfm)
+                    label = str(side.relative_to(root)) if side.exists() else "?"
+                    if m:
+                        records.append(("DIGESTED", m.group(1), rel, f"via {label}"))
+                    else:
+                        records.append(("EXTRACTED", None, rel, f"via {label} -> wiki-graph-update"))
+                else:
+                    records.append(("RAW", None, rel, "wiki-enrich"))
+    return records
+
+
+def age_of(rel: str, path: Path) -> int | None:
+    """Best-effort age in days: the date in the filename, else mtime."""
+    m = DATE_RE.match(Path(rel).stem)
+    today = date.today()
+    if m:
+        try:
+            return (today - date.fromisoformat(m.group(1))).days
+        except ValueError:
+            pass
+    try:
+        from datetime import datetime
+        return (today - datetime.fromtimestamp(path.stat().st_mtime).date()).days
+    except OSError:
+        return None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="wiki-digest", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--all", action="store_true", help="include already-digested documents")
+    ap.add_argument("--older", type=int, metavar="DAYS", help="only outstanding for more than N days")
+    ap.add_argument("--paths", action="store_true", help="bare paths only, for scripting")
+    ap.add_argument("-C", "--vault", type=Path, default=Path.cwd())
+    args = ap.parse_args()
+
+    root = find_vault(args.vault)
+    if root is None:
+        print(f"wiki-digest: no .wiki.yml at or above {args.vault.resolve()}", file=sys.stderr)
+        return 2
+
+    records = scan(root)
+    rows = []
+    for state, when, rel, hint in records:
+        if state == "DIGESTED" and not args.all:
+            continue
+        age = age_of(rel, root / rel)
+        if args.older is not None and state != "DIGESTED" and (age is None or age <= args.older):
+            continue
+        rows.append((state, when, rel, hint, age))
+
+    if args.paths:
+        for _, _, rel, _, _ in rows:
+            print(rel)
+        return 0 if rows else 1
+
+    if not rows:
+        outstanding = sum(1 for r in records if r[0] != "DIGESTED")
+        if args.older is not None and outstanding:
+            print(f"nothing outstanding for more than {args.older} days "
+                  f"({outstanding} newer document(s) still pending)")
+        else:
+            print(f"nothing outstanding — all {len(records)} source document(s) "
+                  f"in {root} are digested")
+        return 1
+
+    order = {"RAW": 0, "EXTRACTED": 1, "DIGESTED": 2}
+    rows.sort(key=lambda r: (order[r[0]], -(r[4] or 0), r[2]))
+    print(f"{len(rows)} document(s) in {root}\n")
+    for state, when, rel, hint, age in rows:
+        agestr = f"{age:>4}d" if age is not None else "   ?"
+        mark = "! " if (age or 0) > 7 and state != "DIGESTED" else "  "
+        tail = f"  {when}" if when else (f"  -> {hint}" if hint else "")
+        print(f"{mark}{state:<9} {agestr}  {rel}{tail}")
+
+    raw = sum(1 for r in rows if r[0] == "RAW")
+    ext = sum(1 for r in rows if r[0] == "EXTRACTED")
+    print()
+    if raw:
+        print(f"  {raw} need extraction   → \"process my inbox\"  (wiki-enrich)")
+    if ext:
+        print(f"  {ext} need promotion    → \"update the wiki from <path>\"  (wiki-graph-update)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

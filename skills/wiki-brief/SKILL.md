@@ -27,16 +27,25 @@ Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution.
    Unknown attendee → say so plainly. That is useful signal, not a gap to paper
    over, and it is a candidate for a new page after the meeting.
 
-4. **Pull the thread for each attendee and topic:**
+4. **Open the day with what is outstanding:**
+   ```bash
+   wiki-todo                     # every open todo, oldest first
+   wiki-digest                   # documents awaiting extraction or promotion
+   ```
+   A todo open more than a week is flagged. Surface those — an ageing todo is
+   usually a decision the user is avoiding, and it is the most useful thing a
+   brief can point at.
+
+5. **Pull the thread for each attendee and topic:**
    ```bash
    wiki-search -s Timeline --expand -k 4 "atlas migration"
-   wiki-search -s Follow-ups -k 6 "Jonathan Smith"
+   wiki-todo -o "Jonathan Smith"      # open todos, oldest first, with age
    ```
    Aim at: last interaction and what came of it, open follow-ups either way,
    current state of shared projects, and any recorded contradiction or open
    question.
 
-5. **Write the brief to the reply.** Do not create a file. If the user wants it
+6. **Write the brief to the reply.** Do not create a file. If the user wants it
    saved, that is a capture into today's daily note under `## Captured`.
 
 ## Format

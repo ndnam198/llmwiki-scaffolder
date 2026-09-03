@@ -38,14 +38,14 @@
       "dir": "Topics",
       "sections": ["Summary", "Notes", "Timeline", "Links"],
       "derived": ["Timeline"],
-      "optional_frontmatter": ["tags", "status"]
+      "optional_frontmatter": ["tags", "status", "source", "extraction", "digested"]
     },
     "daily": {
       "dir": "Daily",
       "sections": ["Log", "Meetings", "Captured", "Follow-ups"],
       "derived": [],
       "raw": true,
-      "optional_frontmatter": ["tags"]
+      "optional_frontmatter": ["tags", "digested"]
     }
   }
 }
