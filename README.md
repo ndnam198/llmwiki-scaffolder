@@ -87,6 +87,26 @@ above both.
 
 ---
 
+## Knowledge Ingestion Process
+
+![Knowledge Ingestion Pipeline](docs/images/knowledge-ingestion-pipeline.png)
+
+The system processes knowledge through four stages, each handling a specific part of the workflow:
+
+### Overview
+
+Knowledge flows from raw input (transcripts, documents) through a pipeline:
+1. **Brief** — read-only context retrieval
+2. **Capture** — append raw transcripts to daily notes
+3. **Graph Update** — merge capture into entity pages (with human review gate)
+4. **Enrich** — extract binaries, make them searchable
+
+Each stage is independent, so a failure in one doesn't corrupt another. This is deliberate — if enrichment breaks, graph updates still work.
+
+### The Four Stages
+
+---
+
 ## Daily use
 
 **Start the session inside the vault.** That is how the agent knows which one it
@@ -135,7 +155,86 @@ look. `git revert` undoes a bad run.
 Drop PDFs and screenshots into `Inbox/`, and this converts them into linked
 Markdown sidecars. A PDF that is not extracted scores zero on every search.
 
-### Daily todos
+---
+
+## Understanding Data States
+
+Every document in your vault passes through **three independent states**, both **derived** — nothing to keep in sync by hand. Track them with:
+
+```bash
+wiki-digest                    # outstanding work
+wiki-digest --all              # every source with its state
+wiki-digest --older 7          # outstanding >7 days
+```
+
+| State | Means | Storage | Next Step |
+|---|---|---|---|
+| **RAW** | Binary file, no text yet. Invisible to search. | `Inbox/document.pdf` | Run `wiki-enrich` to extract |
+| **EXTRACTED** | Text exists as Markdown, but facts not merged to entity pages yet. | `Inbox/document.md` (with `source:` field) | Run `wiki-graph-update` to promote |
+| **DIGESTED** | Has `digested: YYYY-MM-DD` in frontmatter. Considered and processed. | Any page | ✓ Complete |
+
+**Key insight**: Extraction ≠ Digestion. A PDF converted to Markdown is *searchable*, but its facts are not on any entity page until promoted. Setting `digested:` even when "nothing to add" is crucial — it separates "reviewed, nothing new" from "never processed".
+
+---
+
+## The Review and Commit Flow
+
+The only skill that rewrites entity pages is `wiki-graph-update`. Here's how the safety gates work:
+
+```bash
+# After: "Update the wiki from today's notes"
+git diff HEAD~1                  # review the exact changes
+git revert HEAD                  # undo if something looks wrong
+```
+
+This is the approval gate ([ADR-0005](docs/adr/0005-append-only-capture-agent-merge.md)):
+- Agent writes **unattended** (no interrupting prompts)
+- You **review in batch** — `git diff` shows prose you can read
+- You **approve by committing** or reject by reverting
+- The habit is forced, not hoped for
+
+---
+
+## Key Design Rules
+
+### Backlinks: Every Fact Traces to Source
+
+When `wiki-graph-update` merges a claim onto an entity page, it adds a backlink:
+
+```markdown
+## Work
+- Led the Q3 planning session [[Daily/2026-08-26]]
+- Owns the payments gateway [[Daily/2026-08-20]]
+```
+
+A claim with no source backlink is a **lint error** and a red flag for hallucination. Run `wiki-lint -w` to find unsourced claims.
+
+### Raw Capture: Append-only, Never Edit
+
+Once a daily note is written, it is **immutable**. Only two edits are allowed:
+- **Checkbox state**: `- [ ]` → `- [x]` (line text unchanged)
+- **Digested marker**: Add `digested: YYYY-MM-DD` to frontmatter
+
+This keeps provenance intact. When something looks wrong on an entity page, the original wording is still in the daily note to check against.
+
+### Derived Pages: Merge Within Sections
+
+Entity pages grow by appending into H2 sections (Role, Work, Context, Timeline, Links). Never rewrite a page — always read first, then append. This means:
+- Hand-written content survives
+- Old information stays visible
+- Contradictions are preserved (let the reader date-sort)
+- Re-running a capture is idempotent (no duplicates)
+
+### Idempotence: Safe to Re-run
+
+Running capture twice, enrich twice, or graph-update twice produces the same result:
+- Merges target known sections in the schema
+- Deduplicates by source backlink (`[[Daily/2026-08-26]]`)
+- Nothing doubles on re-run
+
+---
+
+## Daily todos
 
 Keep them in the day's note under `## Follow-ups`, not in a separate file — the
 slot is already in the schema, the linter covers it, and it is where
@@ -197,6 +296,44 @@ nothing to add" is distinguishable from "never processed".
 
 ---
 
+## Concrete Example: Meeting to Entity Page
+
+Here's a full walk-through of knowledge flowing from a meeting transcript to an entity page:
+
+1. **Meeting ends** → transcript copied to clipboard
+
+2. **In Claude Code, inside vault**:
+   ```
+   > "Capture this"
+   [paste transcript]
+   ```
+   - `wiki-capture` appends to `Daily/2026-09-03.md`
+   - Links entities: `[[Jonathan Smith]]`, `[[ATLAS-4417]]`, `[[Payments Team]]`
+   - Lists unresolved names for manual creation
+   - Extracts follow-ups to `## Follow-ups` section
+
+3. **Later, review and promote**:
+   ```
+   > "Update the wiki from today's notes"
+   ```
+   - `wiki-graph-update` reads `People/Jonathan Smith.md`
+   - Appends new facts to `## Work` section
+   - Adds `[[Daily/2026-09-03]]` backlink on each one
+   - Updates `updated: 2026-09-03`
+   - Runs linter
+   - Commits to git
+
+4. **You review**:
+   ```bash
+   git diff HEAD~1          # see the exact additions
+   # or
+   git revert HEAD          # undo if something's wrong
+   ```
+
+5. **Approved** → `Jonathan Smith` page is now searchable with new context, and the original transcript remains in `Daily/2026-09-03.md` for audit.
+
+---
+
 ## Skills
 
 | Skill | Stage | Writes? | Triggers on |
@@ -212,32 +349,53 @@ nothing to add" is distinguishable from "never processed".
 Split by stage rather than bundled, so read-only work never loads write
 instructions and a failure in one stage cannot corrupt another.
 
-## CLI
+## CLI Tools
+
+### Search & Query
 
 ```bash
-wiki-search "atlas migration"           # ranked sections across the vault
-wiki-search -t person "payments oncall" # scope to People/
-wiki-search -s Decisions "rollback"     # scope to a section
-wiki-search --expand "ATLAS-4417"       # follow [[links]] one hop
-wiki-search --json -k 5 "q3 planning"   # structured output
-
-wiki-new person "Jonathan Smith" -a John -a "Smith san"
-wiki-new daily
-
-wiki-lint          # schema, links, ids — exits non-zero on error
-wiki-lint -w       # plus orphans, stale pages, unsourced claims
-
-wiki-todo                     # open todos across Daily/, oldest first, with age
-wiki-todo -o "John"           # filter by owner (resolves through aliases)
-wiki-todo --done --since 7    # what got closed this week
-
-wiki-digest                   # documents not yet extracted or promoted
-wiki-digest --all             # every source document with its state
-wiki-digest --older 7         # outstanding for more than a week
-wiki-digest --paths           # bare paths, for scripting a batch run
+wiki-search "atlas migration"                  # ranked sections across the vault
+wiki-search -t person "john"                   # scope to People/ (fuzzy on aliases)
+wiki-search -s Decisions "rollback"            # scope to a specific H2 section
+wiki-search --expand "ATLAS-4417"              # follow [[links]] one hop
+wiki-search --json -k 5 "q3 planning"          # structured output for scripting
 ```
 
-All three resolve the vault from the current directory, or take `-C <path>`.
+### Entity Management
+
+```bash
+wiki-new person "Jonathan Smith" -a John -a "Smith san"   # create with aliases
+wiki-new daily                                             # new daily note
+create-daily-note ~/wiki/work                              # shorthand for today's date
+```
+
+### Validation & Health
+
+```bash
+wiki-lint              # schema, links, ids — exits non-zero on error
+wiki-lint -w           # plus orphans, stale pages, unsourced claims in derived sections
+```
+
+### Todo Tracking
+
+```bash
+wiki-todo                     # open todos across Daily/, oldest first with age
+wiki-todo -o "John"           # filter by owner (resolves through aliases)
+wiki-todo --done --since 7    # what got closed in the last 7 days
+```
+
+### Ingestion Status
+
+```bash
+wiki-digest                   # documents not yet extracted or promoted (the queue)
+wiki-digest --all             # every source document with its state
+wiki-digest --older 7         # outstanding for more than a week
+wiki-digest --paths           # bare paths, for scripting a batch run with wiki-enrich
+```
+
+**Tip**: All tools resolve the vault from the current directory. Use `-C <path>` to override.
+
+---
 
 ## Vault layout
 

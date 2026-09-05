@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""create-daily-note - scaffold today's daily note if it doesn't exist.
+
+Creates a daily note for today with proper frontmatter populated.
+If the note already exists, does nothing.
+
+Usage:
+  create-daily-note ~/wiki/work
+  create-daily-note /path/to/vault
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+import unicodedata
+from datetime import date
+from pathlib import Path
+
+
+def find_vault(start: Path) -> Path | None:
+    """Walk up from start path to find a vault (marked by .wiki.yml)."""
+    for d in [start.resolve(), *start.resolve().parents]:
+        if (d / ".wiki.yml").is_file():
+            return d
+    return None
+
+
+def load_schema(root: Path) -> dict:
+    """Load schema.json from vault or from llmwiki templates."""
+    for cand in (root / ".wiki" / "schema.json",
+                 Path(__file__).resolve().parent.parent / "templates" / "schema.json"):
+        if cand.is_file():
+            return json.loads(cand.read_text())
+    raise SystemExit("create-daily-note: schema.json not found")
+
+
+def slug(name: str) -> str:
+    """Convert name to URL-safe slug."""
+    n = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", n.lower())).strip("-")
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("Usage: create-daily-note <vault-path>", file=sys.stderr)
+        return 2
+
+    vault_path = Path(sys.argv[1]).expanduser()
+
+    # Find the vault root
+    root = find_vault(vault_path)
+    if root is None:
+        print(f"create-daily-note: no .wiki.yml at or above {vault_path.resolve()}",
+              file=sys.stderr)
+        return 2
+
+    # Load schema
+    schema = load_schema(root)
+
+    # Get daily note spec
+    if "daily" not in schema["types"]:
+        print("create-daily-note: 'daily' type not found in schema", file=sys.stderr)
+        return 2
+
+    spec = schema["types"]["daily"]
+    today = date.today().isoformat()
+
+    # Construct path
+    path = root / spec["dir"] / f"{today}.md"
+
+    # If already exists, report and return successfully
+    if path.exists():
+        print(f"create-daily-note: {path.relative_to(root)} already exists")
+        return 0
+
+    # Create the daily note with frontmatter
+    aliases = " []"
+    body = "\n".join(f"## {s}\n" for s in spec["sections"])
+    doc = (f"---\n"
+           f"id: daily-{slug(today)}\n"
+           f"type: daily\n"
+           f"name: {today}\n"
+           f"aliases:{aliases}\n"
+           f"updated: {today}\n"
+           f"status: active\n"
+           f"---\n\n"
+           f"{body}")
+
+    # Write file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(doc, encoding="utf-8")
+    print(f"create-daily-note: created {path.relative_to(root)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

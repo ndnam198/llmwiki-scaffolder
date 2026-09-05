@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""wiki-vaults - list all vaults and their sizes.
+
+Searches for .wiki.yml files to find vault roots, then reports each vault's
+size and location. Useful for understanding vault distribution and growth.
+
+Usage:
+  wiki-vaults                    # search from current directory
+  wiki-vaults ~/wikis            # search from specific directory
+  wiki-vaults --all              # search entire home directory
+  wiki-vaults --sort size        # sort by size (default: location)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+
+def find_vaults(start: Path, max_depth: int = 10) -> list[Path]:
+    """Find all vault roots by searching for .wiki.yml files."""
+    vaults = []
+
+    def traverse(current: Path, depth: int = 0) -> None:
+        if depth > max_depth:
+            return
+        try:
+            if (current / ".wiki.yml").is_file():
+                vaults.append(current)
+                # Don't traverse into vault directories
+                return
+            # Skip common directories that shouldn't contain vaults
+            if current.name.startswith("."):
+                return
+            for item in current.iterdir():
+                if item.is_dir():
+                    traverse(item, depth + 1)
+        except (PermissionError, OSError):
+            pass
+
+    traverse(start.resolve())
+    return sorted(vaults)
+
+
+def get_vault_info(vault_path: Path) -> dict:
+    """Get information about a vault."""
+    manifest_path = vault_path / ".wiki.yml"
+
+    # Try to read vault ID and name from manifest
+    vault_id = "unknown"
+    vault_name = vault_path.name
+
+    if manifest_path.exists():
+        content = manifest_path.read_text()
+        for line in content.split("\n"):
+            if line.startswith("id:"):
+                vault_id = line.split(":", 1)[1].split("#")[0].strip()
+            if line.startswith("name:"):
+                vault_name = line.split(":", 1)[1].split("#")[0].strip()
+
+    # Calculate total size
+    total_size = 0
+    file_count = 0
+
+    try:
+        for item in vault_path.rglob("*"):
+            if item.is_file():
+                total_size += item.stat().st_size
+                file_count += 1
+    except (PermissionError, OSError):
+        pass
+
+    return {
+        "path": vault_path,
+        "id": vault_id,
+        "name": vault_name,
+        "size_bytes": total_size,
+        "file_count": file_count,
+    }
+
+
+def format_size(bytes: int) -> str:
+    """Format bytes as human-readable size."""
+    for unit in ["B", "KB", "MB", "GB"]:
+        if bytes < 1024:
+            return f"{bytes:.1f}{unit}"
+        bytes /= 1024
+    return f"{bytes:.1f}TB"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        prog="wiki-vaults",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument(
+        "path",
+        nargs="?",
+        type=Path,
+        default=Path.cwd(),
+        help="starting path to search for vaults",
+    )
+    ap.add_argument(
+        "--all",
+        action="store_true",
+        help="search from home directory instead of current directory",
+    )
+    ap.add_argument(
+        "--sort",
+        choices=["location", "size", "id", "name", "files"],
+        default="location",
+        help="sort by: location (default), size, id, name, or files",
+    )
+    ap.add_argument(
+        "--json",
+        action="store_true",
+        help="output as JSON",
+    )
+    args = ap.parse_args()
+
+    # Determine search root
+    search_root = Path.home() if args.all else args.path.expanduser()
+
+    if not search_root.exists():
+        print(f"wiki-vaults: path not found: {search_root}", file=sys.stderr)
+        return 2
+
+    # Find vaults
+    vaults = find_vaults(search_root)
+    if not vaults:
+        if args.json:
+            print(json.dumps({"vaults": [], "count": 0}))
+        else:
+            print("No vaults found")
+        return 0
+
+    # Get info for each vault
+    vault_infos = [get_vault_info(v) for v in vaults]
+
+    # Sort
+    sort_key = {
+        "location": lambda x: str(x["path"]),
+        "size": lambda x: x["size_bytes"],
+        "id": lambda x: x["id"],
+        "name": lambda x: x["name"],
+        "files": lambda x: x["file_count"],
+    }[args.sort]
+
+    vault_infos.sort(key=sort_key, reverse=(args.sort == "size"))
+
+    # Output
+    if args.json:
+        output = {
+            "vaults": [
+                {
+                    "path": str(v["path"]),
+                    "id": v["id"],
+                    "name": v["name"],
+                    "size_bytes": v["size_bytes"],
+                    "size_human": format_size(v["size_bytes"]),
+                    "file_count": v["file_count"],
+                }
+                for v in vault_infos
+            ],
+            "count": len(vault_infos),
+        }
+        print(json.dumps(output, indent=2))
+    else:
+        # Text output with nice columns
+        print(f"\n{'ID':<20} {'Name':<30} {'Size':<10} {'Files':<8} {'Path'}")
+        print("-" * 100)
+        for v in vault_infos:
+            print(
+                f"{v['id']:<20} {v['name']:<30} {format_size(v['size_bytes']):<10} "
+                f"{v['file_count']:<8} {v['path']}"
+            )
+        print(f"\nTotal: {len(vault_infos)} vault(s)")
+        total_size = sum(v["size_bytes"] for v in vault_infos)
+        print(f"Combined size: {format_size(total_size)}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

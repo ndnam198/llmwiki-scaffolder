@@ -14,6 +14,22 @@ Before writing anything:
 - Follow write safety (`wiki-core` §5) and the document lifecycle (§5a).
 - `wiki-lint -w` must pass before you commit.
 
+## Daily note creation
+
+When creating a daily note for this vault, use the `create-daily-note` CLI tool:
+
+```bash
+create-daily-note ~/wiki/work
+```
+
+This tool:
+- Scaffolds today's daily note if it doesn't exist
+- Populates all required frontmatter automatically
+- Creates the Daily directory if needed
+- Is idempotent (safe to run multiple times)
+
+Do not use `wiki-new daily` for routine daily note creation — reserve that for special cases.
+
 ## Vault-specific notes
 
 <!-- Only what is true of THIS vault and nothing else: house vocabulary and
