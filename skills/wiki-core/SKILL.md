@@ -80,7 +80,7 @@ Required H2 sections, in order, per type:
 | service | `Purpose` `Interfaces` `Operations` `Timeline` `Links` |
 | company | `Profile` `Relationship` `Timeline` `Links` |
 | topic | `Summary` `Notes` `Timeline` `Links` |
-| daily | `Log` `Meetings` `Captured` `Follow-ups` |
+| daily | `TODO` `Log` `Meetings` `Captured` `Follow-ups` |
 
 Extra sections are allowed anywhere. Required ones may not be missing or reordered.
 

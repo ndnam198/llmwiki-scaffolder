@@ -42,7 +42,7 @@
     },
     "daily": {
       "dir": "Daily",
-      "sections": ["Log", "Meetings", "Captured", "Follow-ups"],
+      "sections": ["TODO", "Log", "Meetings", "Captured", "Follow-ups"],
       "derived": [],
       "raw": true,
       "optional_frontmatter": ["tags", "digested"]

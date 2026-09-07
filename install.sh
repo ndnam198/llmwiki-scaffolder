@@ -21,7 +21,7 @@ install_pack() {
     log "skill  $SKILLS_DIR/$name -> $name"
   done
 
-  for tool in "$REPO"/bin/wiki-*; do
+  for tool in "$REPO"/bin/wiki-* "$REPO"/bin/create-daily-note "$REPO"/bin/today; do
     name="$(basename "$tool")"
     ln -sfn "$tool" "$BIN_DIR/$name"
     log "bin    $BIN_DIR/$name"

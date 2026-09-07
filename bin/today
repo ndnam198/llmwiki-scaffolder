@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""today - quick actions against today's daily note.
+
+Usage:
+  today <vault> view              # open today's note in hx
+  today <vault> todo "free text"  # add a todo to the TODO section
+  today <vault> log "free text"   # log an action to the Log section
+
+Scaffolds today's note first (via create-daily-note) if it doesn't exist yet.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+SECTION_ORDER = ["TODO", "Log", "Meetings", "Captured", "Follow-ups"]
+
+
+def find_vault(start: Path) -> Path | None:
+    """Walk up from start path to find a vault (marked by .wiki.yml)."""
+    for d in [start.resolve(), *start.resolve().parents]:
+        if (d / ".wiki.yml").is_file():
+            return d
+    return None
+
+
+def ensure_note(root: Path) -> Path:
+    """Scaffold today's note if missing, via the sibling create-daily-note script."""
+    script = Path(__file__).resolve().parent / "create-daily-note"
+    result = subprocess.run([str(script), str(root)], capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.stderr.write(result.stderr)
+        raise SystemExit(result.returncode)
+    today = datetime.now().date().isoformat()
+    return root / "Daily" / f"{today}.md"
+
+
+def timestamp() -> str:
+    return datetime.now().strftime("%H-%M-%S-%d%m%Y")
+
+
+def append_to_section(path: Path, section: str, line: str) -> None:
+    """Append line as the last entry in an H2 section, inserting the section
+    (in schema order) if a legacy note predates it."""
+    text = path.read_text(encoding="utf-8")
+    header_re = re.compile(rf"^##\s+{re.escape(section)}\s*$", re.M | re.I)
+    m = header_re.search(text)
+
+    if m:
+        rest = text[m.end():]
+        next_m = re.search(r"^##\s+", rest, re.M)
+        insert_at = m.end() + next_m.start() if next_m else len(text)
+        before = text[:insert_at].rstrip("\n")
+        after = text[insert_at:]
+        new_text = f"{before}\n{line}\n\n{after}" if after.strip() else f"{before}\n{line}\n"
+    else:
+        idx = SECTION_ORDER.index(section)
+        insert_before = None
+        for later in SECTION_ORDER[idx + 1:]:
+            lm = re.search(rf"^##\s+{re.escape(later)}\s*$", text, re.M | re.I)
+            if lm:
+                insert_before = lm.start()
+                break
+        block = f"## {section}\n\n{line}\n\n"
+        if insert_before is not None:
+            new_text = text[:insert_before] + block + text[insert_before:]
+        else:
+            new_text = text.rstrip("\n") + "\n\n" + block.rstrip("\n") + "\n"
+
+    path.write_text(new_text, encoding="utf-8")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        prog="today", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("vault", type=Path, help="vault path")
+    sub = ap.add_subparsers(dest="command", required=True)
+    sub.add_parser("view", help="open today's note in hx")
+    p_todo = sub.add_parser("todo", help="add a todo to today's note")
+    p_todo.add_argument("text")
+    p_log = sub.add_parser("log", help="log an action to today's note")
+    p_log.add_argument("text")
+    args = ap.parse_args()
+
+    root = find_vault(args.vault.expanduser())
+    if root is None:
+        print(f"today: no .wiki.yml at or above {args.vault.expanduser().resolve()}", file=sys.stderr)
+        return 2
+
+    note = ensure_note(root)
+
+    if args.command == "view":
+        os.execvp("hx", ["hx", str(note)])
+
+    if args.command == "todo":
+        append_to_section(note, "TODO", f'- [ ] "{args.text}" (time added: {timestamp()})')
+        print(f"today: added todo to {note.relative_to(root)}")
+    elif args.command == "log":
+        append_to_section(note, "Log", f'- "{args.text}" (time added: {timestamp()})')
+        print(f"today: logged action to {note.relative_to(root)}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
