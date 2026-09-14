@@ -18,19 +18,27 @@ create-daily-note ~/wiki/work
 
 Use this for routine daily note creation in any vault that uses the llmwiki schema.
 
-### `today`
+### `today` / `tdy`
 Quick actions against today's daily note — scaffolds the note first if needed.
+`tdy` is a symlinked alias of `today`; the two are interchangeable.
 
 ```bash
-today ~/wiki/work view              # open today's note in hx
-today ~/wiki/work todo "free text"  # append to the TODO section
-today ~/wiki/work log "free text"   # append to the Log section
+today link ~/wiki/work               # link a vault once, globally
+today view                           # open today's note in hx (linked vault)
+today todo "free text"               # append to the TODO section (linked vault)
+today log "free text"                # append to the Log section (linked vault)
+today "free text"                    # shorthand for log
+today "todo: free text"              # shorthand for todo (leading "todo:" prefix)
+today ~/wiki/work view|todo|log ...  # explicit vault, overrides the link
 ```
 
-- Location: `bin/today`
-- Symlinked to: `~/.local/bin/today`
+- Location: `bin/today`, with `bin/tdy -> today` symlinked alongside it
+- Symlinked to: `~/.local/bin/today` and `~/.local/bin/tdy`
+- `link` stores one global default vault at `~/.config/tdy/vault`, so later calls don't need a path
+- Passing a vault path explicitly always overrides the linked vault
 - `todo` appends `- [ ] "text" (time added: HH-MM-SS-DDMMYYYY)` to `## TODO`
 - `log` appends `- "text" (time added: HH-MM-SS-DDMMYYYY)` to `## Log`
+- Bare text with no `view`/`todo`/`log` keyword logs by default; a leading `todo:` (case-insensitive) makes it a todo instead
 - Inserts the section (in schema order) if a legacy note predates it
 - `view` execs `hx` on the note file
 

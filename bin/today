@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""today - quick actions against today's daily note.
+"""today / tdy - quick actions against today's daily note.
 
 Usage:
-  today <vault> view              # open today's note in hx
-  today <vault> todo "free text"  # add a todo to the TODO section
-  today <vault> log "free text"   # log an action to the Log section
+  today link <wiki_path>            link a vault so it no longer needs to be passed
+  today view                        open today's note in hx (uses linked vault)
+  today todo "free text"            add a todo (uses linked vault)
+  today log "free text"             log an action (uses linked vault)
+  today "free text"                 shorthand for log; prefix "todo:" for a todo
+  today <vault> view|todo|log ...   explicit vault, overrides the link
 
 Scaffolds today's note first (via create-daily-note) if it doesn't exist yet.
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import subprocess
@@ -19,6 +21,16 @@ from datetime import datetime
 from pathlib import Path
 
 SECTION_ORDER = ["TODO", "Log", "Meetings", "Captured", "Follow-ups"]
+COMMANDS = ("view", "todo", "log")
+CONFIG_FILE = Path.home() / ".config" / "tdy" / "vault"
+PROG = Path(sys.argv[0]).name
+
+USAGE = f"""usage:
+  {PROG} link <wiki_path>
+  {PROG} <vault> {{view|todo|log}} [text]
+  {PROG} {{view|todo|log}} [text]        (uses the linked vault)
+  {PROG} "free text"                    (shorthand for log; prefix "todo:" for a todo)
+"""
 
 
 def find_vault(start: Path) -> Path | None:
@@ -27,6 +39,35 @@ def find_vault(start: Path) -> Path | None:
         if (d / ".wiki.yml").is_file():
             return d
     return None
+
+
+def load_linked_vault() -> Path | None:
+    if not CONFIG_FILE.is_file():
+        return None
+    text = CONFIG_FILE.read_text(encoding="utf-8").strip()
+    return Path(text) if text else None
+
+
+def link_vault(wiki_path: str) -> int:
+    root = find_vault(Path(wiki_path).expanduser())
+    if root is None:
+        print(f"{PROG}: no .wiki.yml at or above {Path(wiki_path).expanduser().resolve()}", file=sys.stderr)
+        return 2
+    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_FILE.write_text(f"{root}\n", encoding="utf-8")
+    print(f"{PROG}: linked to {root}")
+    return 0
+
+
+def require_linked_vault() -> Path:
+    root = load_linked_vault()
+    if root is None:
+        print(f"{PROG}: no vault linked - run '{PROG} link <wiki_path>' or pass a vault path directly", file=sys.stderr)
+        raise SystemExit(2)
+    if not (root / ".wiki.yml").is_file():
+        print(f"{PROG}: linked vault {root} no longer has a .wiki.yml - re-run '{PROG} link <wiki_path>'", file=sys.stderr)
+        raise SystemExit(2)
+    return root
 
 
 def ensure_note(root: Path) -> Path:
@@ -75,35 +116,66 @@ def append_to_section(path: Path, section: str, line: str) -> None:
     path.write_text(new_text, encoding="utf-8")
 
 
+def parse_shorthand(text: str) -> tuple[str, str]:
+    """Bare-text shortcut: a leading "todo:" makes a todo, anything else logs."""
+    m = re.match(r"^\s*todo\s*:\s*(.*)$", text, re.I | re.S)
+    if m:
+        return "todo", m.group(1).strip()
+    return "log", text
+
+
+def resolve(argv: list[str]) -> tuple[Path, str, str | None]:
+    """Work out (vault_root, command, text) from argv, per today's usage forms."""
+    candidate = Path(argv[0]).expanduser()
+    explicit_vault = find_vault(candidate) if candidate.is_dir() else None
+
+    if explicit_vault is not None:
+        if len(argv) < 2 or argv[1] not in COMMANDS:
+            print(f"usage: {PROG} <vault> {{view|todo|log}} [text]", file=sys.stderr)
+            raise SystemExit(2)
+        text = " ".join(argv[2:]) if len(argv) > 2 else None
+        return explicit_vault, argv[1], text
+
+    if argv[0] in COMMANDS:
+        root = require_linked_vault()
+        text = " ".join(argv[1:]) if len(argv) > 1 else None
+        return root, argv[0], text
+
+    root = require_linked_vault()
+    command, text = parse_shorthand(" ".join(argv))
+    return root, command, text
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(
-        prog="today", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    ap.add_argument("vault", type=Path, help="vault path")
-    sub = ap.add_subparsers(dest="command", required=True)
-    sub.add_parser("view", help="open today's note in hx")
-    p_todo = sub.add_parser("todo", help="add a todo to today's note")
-    p_todo.add_argument("text")
-    p_log = sub.add_parser("log", help="log an action to today's note")
-    p_log.add_argument("text")
-    args = ap.parse_args()
-
-    root = find_vault(args.vault.expanduser())
-    if root is None:
-        print(f"today: no .wiki.yml at or above {args.vault.expanduser().resolve()}", file=sys.stderr)
+    argv = sys.argv[1:]
+    if not argv:
+        print(USAGE, file=sys.stderr)
         return 2
+    if argv[0] in ("-h", "--help"):
+        print(USAGE)
+        return 0
+    if argv[0] == "link":
+        if len(argv) != 2:
+            print(f"usage: {PROG} link <wiki_path>", file=sys.stderr)
+            return 2
+        return link_vault(argv[1])
 
+    root, command, text = resolve(argv)
     note = ensure_note(root)
 
-    if args.command == "view":
+    if command == "view":
         os.execvp("hx", ["hx", str(note)])
 
-    if args.command == "todo":
-        append_to_section(note, "TODO", f'- [ ] "{args.text}" (time added: {timestamp()})')
-        print(f"today: added todo to {note.relative_to(root)}")
-    elif args.command == "log":
-        append_to_section(note, "Log", f'- "{args.text}" (time added: {timestamp()})')
-        print(f"today: logged action to {note.relative_to(root)}")
+    if text is None:
+        print(f"{PROG}: '{command}' needs text", file=sys.stderr)
+        return 2
+
+    if command == "todo":
+        append_to_section(note, "TODO", f'- [ ] "{text}" (time added: {timestamp()})')
+        print(f"{PROG}: added todo to {note.relative_to(root)}")
+    elif command == "log":
+        append_to_section(note, "Log", f'- "{text}" (time added: {timestamp()})')
+        print(f"{PROG}: logged action to {note.relative_to(root)}")
 
     return 0
 
