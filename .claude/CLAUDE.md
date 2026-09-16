@@ -36,8 +36,8 @@ today ~/wiki/work view|todo|log ...  # explicit vault, overrides the link
 - Symlinked to: `~/.local/bin/today` and `~/.local/bin/tdy`
 - `link` stores one global default vault at `~/.config/tdy/vault`, so later calls don't need a path
 - Passing a vault path explicitly always overrides the linked vault
-- `todo` appends `- [ ] "text" (time added: HH-MM-SS-DDMMYYYY)` to `## TODO`
-- `log` appends `- "text" (time added: HH-MM-SS-DDMMYYYY)` to `## Log`
+- `todo` appends `- [ ] "text" (time added: HHmmss-DDMMYYYY)` to `## TODO`
+- `log` appends `- "text" (time added: HHmmss-DDMMYYYY)` to `## Log`
 - Bare text with no `view`/`todo`/`log` keyword logs by default; a leading `todo:` (case-insensitive) makes it a todo instead
 - Inserts the section (in schema order) if a legacy note predates it
 - `view` execs `hx` on the note file
