@@ -1,12 +1,12 @@
 ---
-name: wiki-core
-description: Shared contract for every LLM Wiki operation - how to resolve which vault you are in, the entity schema, naming and linking rules, and the write-safety rules. Loaded by the other wiki-* skills; read this before any read or write to a vault.
+name: sk-wiki-core
+description: Shared contract for every LLM Wiki operation - how to resolve which vault you are in, the entity schema, naming and linking rules, and the write-safety rules. Loaded by the other sk-wiki-* skills; read this before any read or write to a vault.
 user-invocable: false
 ---
 
 # Wiki Core
 
-The rules every `wiki-*` skill obeys. Rationale lives in [`docs/adr/`](../../docs/adr/);
+The rules every `sk-wiki-*` skill obeys. Rationale lives in [`docs/adr/`](../../docs/adr/);
 this file is the procedure. If the two disagree, the ADR wins and this file is a bug.
 
 ## 1. Resolve the vault before anything else
@@ -147,8 +147,8 @@ both **derived** rather than tracked by hand (`wiki-digest`):
 
 | State | Means | Next |
 |---|---|---|
-| `RAW` | a binary with no text yet — invisible to search | `wiki-enrich` |
-| `EXTRACTED` | text exists, not yet in the graph | `wiki-graph-update` |
+| `RAW` | a binary with no text yet — invisible to search | `sk-wiki-enrich` |
+| `EXTRACTED` | text exists, not yet in the graph | `sk-wiki-graph-update` |
 | `DIGESTED` | carries `digested: <date>` | done |
 
 Two frontmatter fields make this work, and both are mandatory when you create
@@ -160,7 +160,7 @@ an extraction:
 - **`digested:`** — set by whoever promotes it, always, even on a no-op.
 
 Extraction is **not** digestion. A PDF turned into Markdown is searchable but
-its facts are not in the graph yet; only `wiki-graph-update` sets `digested:`.
+its facts are not in the graph yet; only `sk-wiki-graph-update` sets `digested:`.
 
 ## 6. Cross-vault (ADR-0007)
 

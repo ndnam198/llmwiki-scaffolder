@@ -48,7 +48,7 @@ H2. `bin/wiki-lint` enforces both, and a page that fails the lint is a bug.
 - `aliases` makes name resolution a lookup instead of a guess — "ask John about it" resolves to `[[Jonathan Smith]]` deterministically.
 - Fixed H2s give the write path an idempotent target: a new decision appends under `## Timeline`, and re-running the same capture does not duplicate it.
 - Section-scoped retrieval returns 15 relevant lines instead of a 400-line page, which is the difference between a cheap query and a context-blowing one.
-- `updated` and `id` make staleness and identity machine-checkable; `wiki-doctor` can report the whole vault's health without an LLM.
+- `updated` and `id` make staleness and identity machine-checkable; `sk-wiki-doctor` can report the whole vault's health without an LLM.
 
 ### Negative
 - Schema changes are migrations. Adding a required field means touching every existing page.

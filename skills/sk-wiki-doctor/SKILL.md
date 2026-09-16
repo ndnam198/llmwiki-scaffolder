@@ -1,5 +1,5 @@
 ---
-name: wiki-doctor
+name: sk-wiki-doctor
 description: Diagnose and repair a wiki vault - schema violations, broken links, duplicate entities, orphans, stale pages, unsourced claims. Use for "check my wiki", "lint the vault", "find broken links", "why isn't this page showing up in search", "clean up duplicates", or when renaming an entity.
 ---
 
@@ -9,7 +9,7 @@ Vault health. Everything the other skills rely on — deterministic name
 resolution (ADR-0002), the schema contract (ADR-0003), provenance (ADR-0005) —
 degrades silently, so it has to be checked deliberately.
 
-Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution and write safety.
+Follow [`sk-wiki-core`](../sk-wiki-core/SKILL.md) for vault resolution and write safety.
 
 ## Health check
 
@@ -76,7 +76,7 @@ missing terms to the page, not by loosening the search.
 - **Never delete content to satisfy the linter.** Empty a section, add a
   citation, mark something dormant — but a lint error is not a licence to remove
   a human's writing.
-- **Repairs are commits like any other** (`wiki-core` §8), and they are exactly
+- **Repairs are commits like any other** (`sk-wiki-core` §8), and they are exactly
   the case where `git diff` review matters most.
 - Run after any bulk import, and periodically on a vault that agents write to
   unattended.

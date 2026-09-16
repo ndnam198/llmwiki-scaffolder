@@ -1,5 +1,5 @@
 ---
-name: wiki-enrich
+name: sk-wiki-enrich
 description: Convert PDFs, images, screenshots, and scanned documents in the vault Inbox into searchable structured Markdown. Use for "process my inbox", "extract this PDF", "OCR these screenshots", or when a binary lands in the vault that lexical search cannot read. Stage 4 of the wiki loop.
 ---
 
@@ -8,7 +8,7 @@ description: Convert PDFs, images, screenshots, and scanned documents in the vau
 Binaries are invisible to lexical search (ADR-0004) — a PDF in the vault is a
 file that scores zero on every query. This skill turns them into text that ranks.
 
-Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution and write safety.
+Follow [`sk-wiki-core`](../sk-wiki-core/SKILL.md) for vault resolution and write safety.
 
 ## Procedure
 
@@ -69,13 +69,13 @@ Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution and write safet
 
    **Do not set `digested:`.** Extraction is not digestion: the text is
    searchable now, but its facts are not in the graph until
-   `wiki-graph-update` promotes them and sets that marker.
+   `sk-wiki-graph-update` promotes them and sets that marker.
 
 5. **Link it into the graph.** Add `[[links]]` under `## Links` to entities the
    document mentions, resolving each with `wiki-search` first. This is what makes
    the document reachable by expansion rather than only by exact keyword.
 
-6. **Validate and commit.** `wiki-lint -w`, then commit per `wiki-core` §8.
+6. **Validate and commit.** `wiki-lint -w`, then commit per `sk-wiki-core` §8.
 
 7. **Report**: files processed, method used for each, files skipped and why,
    anything that failed extraction.

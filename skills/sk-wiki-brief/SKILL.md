@@ -1,5 +1,5 @@
 ---
-name: wiki-brief
+name: sk-wiki-brief
 description: Prepare a briefing for upcoming meetings by pulling the relevant people, projects, and open follow-ups from the wiki vault. Use for "morning brief", "what's on today", "prep me for this meeting", "who am I meeting", or before a call with someone. Stage 1 of the wiki loop; read-only.
 ---
 
@@ -8,7 +8,7 @@ description: Prepare a briefing for upcoming meetings by pulling the relevant pe
 Context assembled ahead of the meeting, so the vault earns its keep before it is
 queried. Read-only — briefing never writes.
 
-Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution.
+Follow [`sk-wiki-core`](../sk-wiki-core/SKILL.md) for vault resolution.
 
 ## Procedure
 

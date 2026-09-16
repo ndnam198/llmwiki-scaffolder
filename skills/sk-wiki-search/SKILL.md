@@ -1,5 +1,5 @@
 ---
-name: wiki-search
+name: sk-wiki-search
 description: Answer questions from the wiki vault - who someone is, what was decided, the state of a project, when something happened. Use whenever the user asks about a person, project, service, team, meeting, or past decision and the answer should come from their notes rather than from memory. Read-only; never writes.
 ---
 
@@ -8,7 +8,7 @@ description: Answer questions from the wiki vault - who someone is, what was dec
 Retrieval, read-only. Implements the layered strategy in ADR-0004: BM25 over
 sections, type scoping, section scoping, then 1-hop graph expansion.
 
-Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution.
+Follow [`sk-wiki-core`](../sk-wiki-core/SKILL.md) for vault resolution.
 
 ## Procedure
 
@@ -61,7 +61,7 @@ Before concluding it is absent, try in this order:
    rg -n --glob '*.md' 'ATLAS-4417'
    ```
 5. `Daily/` and `Inbox/` — it may be captured but not yet promoted to an entity
-   page, which is a hint to run `wiki-graph-update`.
+   page, which is a hint to run `sk-wiki-graph-update`.
 
 ## Notes on quality
 
@@ -72,4 +72,4 @@ Before concluding it is absent, try in this order:
 - **A `[[link]]` in a result is a lead**, not decoration — follow it when the
   answer is incomplete.
 - Never write. If the user wants a correction recorded, hand off to
-  `wiki-graph-update`.
+  `sk-wiki-graph-update`.

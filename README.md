@@ -30,7 +30,7 @@ retrieval path. The skills are written against those decisions.
 | **git** | the undo and review surface for every agent write | preinstalled on macOS |
 | **python3** ≥ 3.9 | runs `wiki-search`, `wiki-lint`, `wiki-new` (stdlib only, no pip) | preinstalled on macOS |
 | **ripgrep** | exact-string escape hatch when ranking is not what you want | `brew install ripgrep` |
-| **fd** | finds unprocessed binaries for `wiki-enrich` | `brew install fd` |
+| **fd** | finds unprocessed binaries for `sk-wiki-enrich` | `brew install fd` |
 | **Claude Code** | runs the skills | [claude.com/claude-code](https://claude.com/claude-code) |
 
 Optional — each unlocks one capability, nothing breaks without them:
@@ -169,8 +169,8 @@ wiki-digest --older 7          # outstanding >7 days
 
 | State | Means | Storage | Next Step |
 |---|---|---|---|
-| **RAW** | Binary file, no text yet. Invisible to search. | `Inbox/document.pdf` | Run `wiki-enrich` to extract |
-| **EXTRACTED** | Text exists as Markdown, but facts not merged to entity pages yet. | `Inbox/document.md` (with `source:` field) | Run `wiki-graph-update` to promote |
+| **RAW** | Binary file, no text yet. Invisible to search. | `Inbox/document.pdf` | Run `sk-wiki-enrich` to extract |
+| **EXTRACTED** | Text exists as Markdown, but facts not merged to entity pages yet. | `Inbox/document.md` (with `source:` field) | Run `sk-wiki-graph-update` to promote |
 | **DIGESTED** | Has `digested: YYYY-MM-DD` in frontmatter. Considered and processed. | Any page | ✓ Complete |
 
 **Key insight**: Extraction ≠ Digestion. A PDF converted to Markdown is *searchable*, but its facts are not on any entity page until promoted. Setting `digested:` even when "nothing to add" is crucial — it separates "reviewed, nothing new" from "never processed".
@@ -179,7 +179,7 @@ wiki-digest --older 7          # outstanding >7 days
 
 ## The Review and Commit Flow
 
-The only skill that rewrites entity pages is `wiki-graph-update`. Here's how the safety gates work:
+The only skill that rewrites entity pages is `sk-wiki-graph-update`. Here's how the safety gates work:
 
 ```bash
 # After: "Update the wiki from today's notes"
@@ -199,7 +199,7 @@ This is the approval gate ([ADR-0005](docs/adr/0005-append-only-capture-agent-me
 
 ### Backlinks: Every Fact Traces to Source
 
-When `wiki-graph-update` merges a claim onto an entity page, it adds a backlink:
+When `sk-wiki-graph-update` merges a claim onto an entity page, it adds a backlink:
 
 ```markdown
 ## Work
@@ -238,7 +238,7 @@ Running capture twice, enrich twice, or graph-update twice produces the same res
 
 Keep them in the day's note under `## Follow-ups`, not in a separate file — the
 slot is already in the schema, the linter covers it, and it is where
-`wiki-graph-update` already looks:
+`sk-wiki-graph-update` already looks:
 
 ```markdown
 ## Follow-ups
@@ -266,18 +266,18 @@ Two independent states, both **derived** — nothing to keep in sync by hand:
 
 ```bash
 wiki-digest
-#   RAW          0d  Inbox/atlas-spec.pdf   -> wiki-enrich
-#   EXTRACTED    1d  Daily/2026-09-02.md    -> wiki-graph-update
-#   EXTRACTED    0d  Inbox/whiteboard.png   -> via Inbox/whiteboard.md -> wiki-graph-update
+#   RAW          0d  Inbox/atlas-spec.pdf   -> sk-wiki-enrich
+#   EXTRACTED    1d  Daily/2026-09-02.md    -> sk-wiki-graph-update
+#   EXTRACTED    0d  Inbox/whiteboard.png   -> via Inbox/whiteboard.md -> sk-wiki-graph-update
 #
-#   1 need extraction   → "process my inbox"  (wiki-enrich)
-#   2 need promotion    → "update the wiki from <path>"  (wiki-graph-update)
+#   1 need extraction   → "process my inbox"  (sk-wiki-enrich)
+#   2 need promotion    → "update the wiki from <path>"  (sk-wiki-graph-update)
 ```
 
 | State | Means | Fix |
 |---|---|---|
-| `RAW` | a binary with no text yet — scores zero on every search | `wiki-enrich` |
-| `EXTRACTED` | text exists, facts not in the graph yet | `wiki-graph-update` |
+| `RAW` | a binary with no text yet — scores zero on every search | `sk-wiki-enrich` |
+| `EXTRACTED` | text exists, facts not in the graph yet | `sk-wiki-graph-update` |
 | `DIGESTED` | carries `digested: <date>` | done |
 
 **Extraction is not digestion.** A PDF converted to Markdown is searchable, but
@@ -307,7 +307,7 @@ Here's a full walk-through of knowledge flowing from a meeting transcript to an 
    > "Capture this"
    [paste transcript]
    ```
-   - `wiki-capture` appends to `Daily/2026-09-03.md`
+   - `sk-wiki-capture` appends to `Daily/2026-09-03.md`
    - Links entities: `[[Jonathan Smith]]`, `[[ATLAS-4417]]`, `[[Payments Team]]`
    - Lists unresolved names for manual creation
    - Extracts follow-ups to `## Follow-ups` section
@@ -316,7 +316,7 @@ Here's a full walk-through of knowledge flowing from a meeting transcript to an 
    ```
    > "Update the wiki from today's notes"
    ```
-   - `wiki-graph-update` reads `People/Jonathan Smith.md`
+   - `sk-wiki-graph-update` reads `People/Jonathan Smith.md`
    - Appends new facts to `## Work` section
    - Adds `[[Daily/2026-09-03]]` backlink on each one
    - Updates `updated: 2026-09-03`
@@ -338,13 +338,13 @@ Here's a full walk-through of knowledge flowing from a meeting transcript to an 
 
 | Skill | Stage | Writes? | Triggers on |
 |---|---|---|---|
-| [`wiki-core`](skills/wiki-core/SKILL.md) | — | — | shared contract, loaded by the others |
-| [`wiki-brief`](skills/wiki-brief/SKILL.md) | 1 | no | "morning brief", "prep me for" |
-| [`wiki-capture`](skills/wiki-capture/SKILL.md) | 2 | `Daily/` only | "capture this", "log this meeting" |
-| [`wiki-graph-update`](skills/wiki-graph-update/SKILL.md) | 3 | entity pages | "update the wiki", "process today's notes" |
-| [`wiki-search`](skills/wiki-search/SKILL.md) | — | no | any question about a person, project, or decision |
-| [`wiki-enrich`](skills/wiki-enrich/SKILL.md) | 4 | new topic pages | "process my inbox", "extract this PDF" |
-| [`wiki-doctor`](skills/wiki-doctor/SKILL.md) | — | repairs | "check my wiki", "find broken links", renames |
+| [`sk-wiki-core`](skills/sk-wiki-core/SKILL.md) | — | — | shared contract, loaded by the others |
+| [`sk-wiki-brief`](skills/sk-wiki-brief/SKILL.md) | 1 | no | "morning brief", "prep me for" |
+| [`sk-wiki-capture`](skills/sk-wiki-capture/SKILL.md) | 2 | `Daily/` only | "capture this", "log this meeting" |
+| [`sk-wiki-graph-update`](skills/sk-wiki-graph-update/SKILL.md) | 3 | entity pages | "update the wiki", "process today's notes" |
+| [`sk-wiki-search`](skills/sk-wiki-search/SKILL.md) | — | no | any question about a person, project, or decision |
+| [`sk-wiki-enrich`](skills/sk-wiki-enrich/SKILL.md) | 4 | new topic pages | "process my inbox", "extract this PDF" |
+| [`sk-wiki-doctor`](skills/sk-wiki-doctor/SKILL.md) | — | repairs | "check my wiki", "find broken links", renames |
 
 Split by stage rather than bundled, so read-only work never loads write
 instructions and a failure in one stage cannot corrupt another.
@@ -390,7 +390,7 @@ wiki-todo --done --since 7    # what got closed in the last 7 days
 wiki-digest                   # documents not yet extracted or promoted (the queue)
 wiki-digest --all             # every source document with its state
 wiki-digest --older 7         # outstanding for more than a week
-wiki-digest --paths           # bare paths, for scripting a batch run with wiki-enrich
+wiki-digest --paths           # bare paths, for scripting a batch run with sk-wiki-enrich
 ```
 
 **Tip**: All tools resolve the vault from the current directory. Use `-C <path>` to override.
@@ -433,7 +433,7 @@ In an interactive Claude Code session use `/schedule`, or drive the CLI from
 ```
 
 Schedule brief and enrich freely. Think harder before scheduling
-`wiki-graph-update` — unattended writes are exactly what the `git diff` review
+`sk-wiki-graph-update` — unattended writes are exactly what the `git diff` review
 exists for, and an unreviewed backlog defeats it. If you do schedule the nightly
 digest, have the morning brief report unreviewed agent commits so the review
 habit is forced rather than hoped for:
@@ -462,12 +462,12 @@ the alternate names to the page's `aliases`. Recall you add to the vault is
 permanent; a cleverer query is not.
 
 **Lint fails after a rename** — renaming moves the file and orphans every
-inbound `[[link]]`. Ask `wiki-doctor` to do renames; it rewrites the links, adds
+inbound `[[link]]`. Ask `sk-wiki-doctor` to do renames; it rewrites the links, adds
 the old name to `aliases`, and keeps `id` stable.
 
 **The agent wrote something wrong** — `git revert`, then check whether the claim
 had a source backlink. An unsourced claim in a derived section is the tell, and
 `wiki-lint -w` lists them all.
 
-**Two pages for the same person** — `wiki-doctor` merges them, keeping the older
+**Two pages for the same person** — `sk-wiki-doctor` merges them, keeping the older
 `id` and carrying source backlinks across.

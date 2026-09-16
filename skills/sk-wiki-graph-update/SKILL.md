@@ -1,5 +1,5 @@
 ---
-name: wiki-graph-update
+name: sk-wiki-graph-update
 description: Promote facts from daily notes into entity pages - people, projects, teams, services - merging into the right sections with source backlinks. Use after capturing a meeting, or when the user says "update the wiki", "update the graph", "roll this into the notes", or "process today's notes". Stage 3 of the wiki loop; this is the only skill that rewrites entity pages.
 ---
 
@@ -8,7 +8,7 @@ description: Promote facts from daily notes into entity pages - people, projects
 Reads raw capture, updates the entity graph. This is the **only** skill that
 writes to entity pages, and the most dangerous one in the pack: it is where a
 hallucination becomes a permanent, citable "fact". Follow
-[`wiki-core`](../wiki-core/SKILL.md) §5 exactly.
+[`sk-wiki-core`](../sk-wiki-core/SKILL.md) §5 exactly.
 
 ## Procedure
 
@@ -82,7 +82,7 @@ hallucination becomes a permanent, citable "fact". Follow
 8. **Mark the source digested.** Add `digested: <today>` to the frontmatter of
    whatever you processed — daily note, PDF sidecar, or loose `Inbox/` file —
    **even if you promoted nothing**. This is the one edit to a raw note that is
-   permitted (`wiki-core` §5), and without it `wiki-digest` cannot tell
+   permitted (`sk-wiki-core` §5), and without it `wiki-digest` cannot tell
    "reviewed, nothing to add" from "never processed".
 
    If the source is a sidecar with no frontmatter (a loose file someone
@@ -95,7 +95,7 @@ hallucination becomes a permanent, citable "fact". Follow
    ```
    Errors → fix them. Do not commit a vault that fails the lint.
 
-10. **Commit** (`wiki-core` §8), then **report**: pages updated, claims added per
+10. **Commit** (`sk-wiki-core` §8), then **report**: pages updated, claims added per
    page, entities created, contradictions found, anything you declined to write.
    Tell the user to review with `git diff HEAD~1` — that is the approval gate
    (ADR-0005), and it only works if they know there is something to look at.

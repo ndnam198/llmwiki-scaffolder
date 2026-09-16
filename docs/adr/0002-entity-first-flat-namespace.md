@@ -53,9 +53,9 @@ inside entity directories.
 
 ### Negative
 - Entity directories get large and visually flat. `People/` with 400 files is unpleasant to browse by hand.
-- Rename is a real operation: the file moves and inbound `[[links]]` must be rewritten (`wiki-doctor` handles this; doing it by hand is error-prone).
+- Rename is a real operation: the file moves and inbound `[[links]]` must be rewritten (`sk-wiki-doctor` handles this; doing it by hand is error-prone).
 - Requires discipline about what *is* an entity. "Q3 planning" is not — it is a `Topics/` page or a meeting note, and letting it become a directory reintroduces the taxonomy.
 
 ### Risks
-- **Namespace collisions** (two people named Nguyen Van A) — mitigated by ADR-0003's stable `id` field and disambiguated filenames; `wiki-doctor` fails the lint on a collision rather than letting the agent pick.
+- **Namespace collisions** (two people named Nguyen Van A) — mitigated by ADR-0003's stable `id` field and disambiguated filenames; `sk-wiki-doctor` fails the lint on a collision rather than letting the agent pick.
 - **Type sprawl** — every new top-level directory is a new thing the agent must learn. Adding one is an ADR-worthy change, not a casual `mkdir`.

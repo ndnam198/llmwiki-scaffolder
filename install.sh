@@ -83,9 +83,9 @@ sync_vaults() {
     link_shared "$dest"
     log "synced $dest"
     # CLAUDE.md is per-vault and never overwritten - but an old one that
-    # duplicates the contract will contradict wiki-core as wiki-core evolves.
+    # duplicates the contract will contradict sk-wiki-core as sk-wiki-core evolves.
     if grep -q "Non-negotiable" "$dest/CLAUDE.md" 2>/dev/null; then
-      log "  WARNING: CLAUDE.md restates the wiki-core contract and has drifted."
+      log "  WARNING: CLAUDE.md restates the sk-wiki-core contract and has drifted."
       log "  Replace its generic half with a pointer - see vault-template/CLAUDE.md."
       log "  Your own 'Vault-specific notes' section is worth keeping."
     fi

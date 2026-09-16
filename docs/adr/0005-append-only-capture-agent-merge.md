@@ -67,6 +67,6 @@ graph-update, enrich — so a failure in one does not corrupt the others.
 - Requires git discipline. A vault that is never committed loses the undo and the review surface, and the whole safety argument collapses.
 
 ### Risks
-- **Hallucinated facts entering the graph** — mitigated by the backlink requirement: a claim with no source link is a lint error, and `wiki-doctor` reports unsourced claims in derived sections.
+- **Hallucinated facts entering the graph** — mitigated by the backlink requirement: a claim with no source link is a lint error, and `sk-wiki-doctor` reports unsourced claims in derived sections.
 - **Silent overwrite of hand-written text** — mitigated by merge-within-section rules plus the pre-commit lint; git reflog is the last resort.
 - **Unreviewed commits piling up** — mitigated by keeping agent commits clearly marked, so `git log --author` separates agent writes from human ones.

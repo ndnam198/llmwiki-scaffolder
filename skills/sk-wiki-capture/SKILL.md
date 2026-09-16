@@ -1,5 +1,5 @@
 ---
-name: wiki-capture
+name: sk-wiki-capture
 description: Ingest raw material - meeting transcripts, call notes, voice memos, pasted threads, scratch notes - into today's daily note in the current wiki vault. Use when the user says "capture this", "log this meeting", "add to my notes", "here's the transcript", or pastes raw meeting content. Stage 2 of the wiki loop; it writes raw capture only and never touches entity pages.
 ---
 
@@ -7,10 +7,10 @@ description: Ingest raw material - meeting transcripts, call notes, voice memos,
 
 Raw material in, faithful daily note out. This skill is deliberately **dumb about
 meaning** — it preserves what was said. Turning it into knowledge is
-`wiki-graph-update`'s job, and keeping the two separate is what makes the raw
+`sk-wiki-graph-update`'s job, and keeping the two separate is what makes the raw
 layer trustworthy (ADR-0005).
 
-Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution and write safety.
+Follow [`sk-wiki-core`](../sk-wiki-core/SKILL.md) for vault resolution and write safety.
 
 ## Procedure
 
@@ -45,7 +45,7 @@ Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution and write safet
    - Resolved → link it `[[Jonathan Smith]]`.
    - Genuinely new → leave it as **bare text** and list it under "New entities"
      in your reply. Do **not** create the page here; creation is
-     `wiki-graph-update`'s call, made once, with context.
+     `sk-wiki-graph-update`'s call, made once, with context.
    - Ambiguous → link nothing, ask.
 
 5. **Extract action items** into `## Follow-ups` as unchecked boxes, one per
@@ -62,10 +62,10 @@ Follow [`wiki-core`](../wiki-core/SKILL.md) for vault resolution and write safet
    copied forward, they are derived by `wiki-todo` from wherever they live.
    To find one: `wiki-todo -o "John"`.
 
-6. **Commit** with the marker from `wiki-core` §8.
+6. **Commit** with the marker from `sk-wiki-core` §8.
 
 7. **Report**: the file written, entities linked, entities unresolved, follow-ups
-   found. Then offer to run `wiki-graph-update` — do not run it automatically.
+   found. Then offer to run `sk-wiki-graph-update` — do not run it automatically.
 
 ## Fidelity rules
 

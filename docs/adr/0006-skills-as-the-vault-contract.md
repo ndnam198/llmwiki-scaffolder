@@ -25,8 +25,8 @@ manifest. Every skill resolves the manifest before its first write and aborts if
 there is none. Per-vault variation lives in the manifest and in that vault's own
 `CLAUDE.md`, never in a forked copy of a skill.
 
-The pack is split by loop stage — `wiki-core`, `wiki-capture`, `wiki-graph-update`,
-`wiki-search`, `wiki-brief`, `wiki-enrich`, `wiki-doctor` — with `wiki-core`
+The pack is split by loop stage — `sk-wiki-core`, `sk-wiki-capture`, `sk-wiki-graph-update`,
+`sk-wiki-search`, `sk-wiki-brief`, `sk-wiki-enrich`, `sk-wiki-doctor` — with `sk-wiki-core`
 holding the shared contract that the others reference.
 
 ## Alternatives Considered
@@ -51,7 +51,7 @@ holding the shared contract that the others reference.
 ### Positive
 - One place to fix a rule; every vault gets it on the next invocation with no sync step.
 - Vault confusion is structurally hard: no manifest, no write. Wrong directory, hard abort.
-- Stage-scoped skills keep loaded context small and let read-only work (`wiki-search`) run without ever loading write instructions.
+- Stage-scoped skills keep loaded context small and let read-only work (`sk-wiki-search`) run without ever loading write instructions.
 - New vaults cost one `.wiki.yml` and one `CLAUDE.md`; there is nothing to install per vault.
 
 ### Negative
@@ -61,4 +61,4 @@ holding the shared contract that the others reference.
 
 ### Risks
 - **Skill drift from the ADRs** — the rules exist twice, in `docs/adr/` and in `SKILL.md` files. Mitigated by keeping the ADR as rationale and the skill as procedure, with each skill naming the ADR it implements, so a change to one has an obvious counterpart.
-- **Manifest absent or malformed** — mitigated by `wiki-doctor` validating the manifest and by every skill's hard-abort rule; failing loudly beats guessing a vault.
+- **Manifest absent or malformed** — mitigated by `sk-wiki-doctor` validating the manifest and by every skill's hard-abort rule; failing loudly beats guessing a vault.
