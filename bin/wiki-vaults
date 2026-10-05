@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """wiki-vaults - list all vaults and their sizes.
 
-Searches for .wiki.yml files to find vault roots, then reports each vault's
-size and location. Useful for understanding vault distribution and growth.
+Searches ~/wiki for .wiki.yml files to find vault roots, then reports each
+vault's size and location. Useful for understanding vault distribution and growth.
 
 Usage:
-  wiki-vaults                    # search from current directory
-  wiki-vaults ~/wikis            # search from specific directory
-  wiki-vaults --all              # search entire home directory
-  wiki-vaults --sort size        # sort by size (default: location)
+  wiki-vaults                    # same as: wiki-vaults list
+  wiki-vaults list               # list vaults under ~/wiki  (alias: ls)
+  wiki-vaults ls --sort size     # sort by size (default: location)
+  wiki-vaults ls --json          # machine-readable output
 """
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+
+WIKIS_ROOT = Path.home() / "wiki"
 
 
 def find_vaults(start: Path, max_depth: int = 10) -> list[Path]:
@@ -96,16 +98,11 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     ap.add_argument(
-        "path",
+        "command",
         nargs="?",
-        type=Path,
-        default=Path.cwd(),
-        help="starting path to search for vaults",
-    )
-    ap.add_argument(
-        "--all",
-        action="store_true",
-        help="search from home directory instead of current directory",
+        choices=["list", "ls"],
+        default="list",
+        help="list (alias: ls) - list vaults under ~/wiki (default)",
     )
     ap.add_argument(
         "--sort",
@@ -120,15 +117,12 @@ def main() -> int:
     )
     args = ap.parse_args()
 
-    # Determine search root
-    search_root = Path.home() if args.all else args.path.expanduser()
-
-    if not search_root.exists():
-        print(f"wiki-vaults: path not found: {search_root}", file=sys.stderr)
+    if not WIKIS_ROOT.is_dir():
+        print(f"wiki-vaults: path not found: {WIKIS_ROOT}", file=sys.stderr)
         return 2
 
     # Find vaults
-    vaults = find_vaults(search_root)
+    vaults = find_vaults(WIKIS_ROOT)
     if not vaults:
         if args.json:
             print(json.dumps({"vaults": [], "count": 0}))
