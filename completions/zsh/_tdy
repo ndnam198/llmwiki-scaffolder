@@ -8,6 +8,15 @@ actions=(
   'log:log an action in todays note'
 )
 
+# tdy ... todo -p {P1|P2|P3}
+if [[ ${words[CURRENT-1]} == (-p|--priority) ]]; then
+  compadd P1 P2 P3
+  return
+elif [[ ${words[CURRENT]} == -* && ${words[(r)todo]} == todo ]]; then
+  compadd -- -p --priority
+  return
+fi
+
 # tdy <vault> {view|todo|log} [text]
 if (( CURRENT > 2 )) && [[ ${words[2]} != (view|todo|log|link) && -d ${~words[2]} ]]; then
   (( CURRENT == 3 )) && _describe -t commands 'command' actions

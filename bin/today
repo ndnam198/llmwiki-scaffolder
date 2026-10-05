@@ -4,7 +4,7 @@
 Usage:
   today link <wiki_path>            link a vault so it no longer needs to be passed
   today view                        open today's note in hx (uses linked vault)
-  today todo "free text"            add a todo (uses linked vault)
+  today todo [-p P1|P2|P3] "text"   add a todo, default priority P3 (uses linked vault)
   today log "free text"             log an action (uses linked vault)
   today "free text"                 shorthand for log; prefix "todo:" for a todo
   today <vault> view|todo|log ...   explicit vault, overrides the link
@@ -24,11 +24,14 @@ SECTION_ORDER = ["TODO", "Log", "Meetings", "Captured", "Follow-ups"]
 COMMANDS = ("view", "todo", "log")
 CONFIG_FILE = Path.home() / ".config" / "tdy" / "vault"
 PROG = Path(sys.argv[0]).name
+PRIORITIES = ("P1", "P2", "P3")
+DEFAULT_PRIORITY = "P3"
 
 USAGE = f"""usage:
   {PROG} link <wiki_path>
   {PROG} <vault> {{view|todo|log}} [text]
   {PROG} {{view|todo|log}} [text]        (uses the linked vault)
+  {PROG} todo [-p P1|P2|P3] "text"      (priority, default {DEFAULT_PRIORITY})
   {PROG} "free text"                    (shorthand for log; prefix "todo:" for a todo)
 """
 
@@ -85,6 +88,22 @@ def timestamp() -> str:
     return datetime.now().strftime("%H%M%S-%d%m%Y")
 
 
+TODO_ID = re.compile(r"^\s*(?:[-*+]\s*)?\[[ xX]?\].*\(id:\s*(\d+)\)")
+
+
+def next_todo_id(root: Path) -> int:
+    """Auto-increment id: one past the highest todo id in the vault's daily
+    notes, or 0 if none carry an id yet. Carried-over todos keep their id, so
+    scanning every note (not just today's) keeps ids unique and monotonic."""
+    highest = -1
+    for note in (root / "Daily").glob("*.md"):
+        for line in note.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = TODO_ID.match(line)
+            if m:
+                highest = max(highest, int(m.group(1)))
+    return highest + 1
+
+
 def append_to_section(path: Path, section: str, line: str) -> None:
     """Append line as the last entry in an H2 section, inserting the section
     (in schema order) if a legacy note predates it."""
@@ -116,6 +135,35 @@ def append_to_section(path: Path, section: str, line: str) -> None:
     path.write_text(new_text, encoding="utf-8")
 
 
+def normalize_priority(value: str) -> str:
+    """Accept P1/p1/1 and return the canonical "P1"; exit 2 if not a known level."""
+    v = value.strip().upper()
+    v = v if v.startswith("P") else f"P{v}"
+    if v not in PRIORITIES:
+        print(f"{PROG}: invalid priority '{value}' - use one of {', '.join(PRIORITIES)}", file=sys.stderr)
+        raise SystemExit(2)
+    return v
+
+
+def extract_priority(tokens: list[str]) -> tuple[list[str], str]:
+    """Pull -p/--priority X (or --priority=X) out of tokens; default if absent."""
+    rest: list[str] = []
+    priority = DEFAULT_PRIORITY
+    it = iter(tokens)
+    for tok in it:
+        if tok in ("-p", "--priority"):
+            value = next(it, None)
+            if value is None:
+                print(f"{PROG}: {tok} needs a value ({', '.join(PRIORITIES)})", file=sys.stderr)
+                raise SystemExit(2)
+            priority = normalize_priority(value)
+        elif tok.startswith("--priority="):
+            priority = normalize_priority(tok.split("=", 1)[1])
+        else:
+            rest.append(tok)
+    return rest, priority
+
+
 def parse_shorthand(text: str) -> tuple[str, str]:
     """Bare-text shortcut: a leading "todo:" makes a todo, anything else logs."""
     m = re.match(r"^\s*todo\s*:\s*(.*)$", text, re.I | re.S)
@@ -124,8 +172,16 @@ def parse_shorthand(text: str) -> tuple[str, str]:
     return "log", text
 
 
-def resolve(argv: list[str]) -> tuple[Path, str, str | None]:
-    """Work out (vault_root, command, text) from argv, per today's usage forms."""
+def build_text(command: str, tokens: list[str]) -> tuple[str | None, str]:
+    """Join text tokens into (text, priority); -p/--priority only applies to todo."""
+    priority = DEFAULT_PRIORITY
+    if command == "todo":
+        tokens, priority = extract_priority(tokens)
+    return (" ".join(tokens) if tokens else None), priority
+
+
+def resolve(argv: list[str]) -> tuple[Path, str, str | None, str]:
+    """Work out (vault_root, command, text, priority) from argv, per today's usage forms."""
     candidate = Path(argv[0]).expanduser()
     explicit_vault = find_vault(candidate) if candidate.is_dir() else None
 
@@ -133,17 +189,20 @@ def resolve(argv: list[str]) -> tuple[Path, str, str | None]:
         if len(argv) < 2 or argv[1] not in COMMANDS:
             print(f"usage: {PROG} <vault> {{view|todo|log}} [text]", file=sys.stderr)
             raise SystemExit(2)
-        text = " ".join(argv[2:]) if len(argv) > 2 else None
-        return explicit_vault, argv[1], text
+        text, priority = build_text(argv[1], argv[2:])
+        return explicit_vault, argv[1], text, priority
 
     if argv[0] in COMMANDS:
         root = require_linked_vault()
-        text = " ".join(argv[1:]) if len(argv) > 1 else None
-        return root, argv[0], text
+        text, priority = build_text(argv[0], argv[1:])
+        return root, argv[0], text, priority
 
     root = require_linked_vault()
-    command, text = parse_shorthand(" ".join(argv))
-    return root, command, text
+    command, _ = parse_shorthand(" ".join(argv))
+    if command == "todo":
+        argv, priority = extract_priority(argv)
+        return root, command, parse_shorthand(" ".join(argv))[1], priority
+    return root, command, " ".join(argv), DEFAULT_PRIORITY
 
 
 def main() -> int:
@@ -160,7 +219,7 @@ def main() -> int:
             return 2
         return link_vault(argv[1])
 
-    root, command, text = resolve(argv)
+    root, command, text, priority = resolve(argv)
     note = ensure_note(root)
 
     if command == "view":
@@ -171,8 +230,9 @@ def main() -> int:
         return 2
 
     if command == "todo":
-        append_to_section(note, "TODO", f'- [ ] "{text}" (time added: {timestamp()})')
-        print(f"{PROG}: added todo to {note.relative_to(root)}")
+        todo_id = next_todo_id(root)
+        append_to_section(note, "TODO", f'- [ ] "{text}" (id: {todo_id}) (priority: {priority}) (time added: {timestamp()})')
+        print(f"{PROG}: added todo {todo_id} [{priority}] to {note.relative_to(root)}")
     elif command == "log":
         append_to_section(note, "Log", f'- "{text}" (time added: {timestamp()})')
         print(f"{PROG}: logged action to {note.relative_to(root)}")

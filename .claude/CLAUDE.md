@@ -25,7 +25,8 @@ Quick actions against today's daily note — scaffolds the note first if needed.
 ```bash
 today link ~/wiki/work               # link a vault once, globally
 today view                           # open today's note in hx (linked vault)
-today todo "free text"               # append to the TODO section (linked vault)
+today todo "free text"               # append to the TODO section (linked vault), priority P3
+today todo -p P1 "free text"         # set priority: P1|P2|P3 (also --priority, --priority=P1)
 today log "free text"                # append to the Log section (linked vault)
 today "free text"                    # shorthand for log
 today "todo: free text"              # shorthand for todo (leading "todo:" prefix)
@@ -36,7 +37,9 @@ today ~/wiki/work view|todo|log ...  # explicit vault, overrides the link
 - Symlinked to: `~/.local/bin/today` and `~/.local/bin/tdy`
 - `link` stores one global default vault at `~/.config/tdy/vault`, so later calls don't need a path
 - Passing a vault path explicitly always overrides the linked vault
-- `todo` appends `- [ ] "text" (time added: HHmmss-DDMMYYYY)` to `## TODO`
+- `todo` appends `- [ ] "text" (id: N) (priority: P3) (time added: HHmmss-DDMMYYYY)` to `## TODO`
+- `-p`/`--priority` takes `P1`/`P2`/`P3` (also `p1` or `1`), defaults to `P3`; it only applies to `todo` and can appear anywhere among the args (also works with the `todo:` shorthand)
+- `N` auto-increments from the highest todo id found in the vault's `Daily/` notes (first one is `0`); todos without an id (pre-dating this) are ignored
 - `log` appends `- "text" (time added: HHmmss-DDMMYYYY)` to `## Log`
 - Bare text with no `view`/`todo`/`log` keyword logs by default; a leading `todo:` (case-insensitive) makes it a todo instead
 - Inserts the section (in schema order) if a legacy note predates it
