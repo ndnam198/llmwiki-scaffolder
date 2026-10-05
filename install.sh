@@ -7,8 +7,36 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS_DIR="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
 BIN_DIR="${WIKI_BIN_DIR:-$HOME/.local/bin}"
+# zsh: defaults to Homebrew's site-functions when writable (already on fpath)
+if [ -z "${WIKI_ZSH_COMP_DIR:-}" ]; then
+  if [ -d /opt/homebrew/share/zsh/site-functions ] && [ -w /opt/homebrew/share/zsh/site-functions ]; then
+    WIKI_ZSH_COMP_DIR=/opt/homebrew/share/zsh/site-functions
+  else
+    WIKI_ZSH_COMP_DIR="$HOME/.local/share/zsh/site-functions"
+  fi
+fi
+BASH_COMP_DIR="${WIKI_BASH_COMP_DIR:-$HOME/.local/share/bash-completion/completions}"
 
 log() { printf '  %s\n' "$*"; }
+
+install_completions() {
+  mkdir -p "$WIKI_ZSH_COMP_DIR" "$BASH_COMP_DIR"
+  for f in "$REPO"/completions/zsh/_*; do
+    ln -sfn "$f" "$WIKI_ZSH_COMP_DIR/$(basename "$f")"
+    log "zsh    $WIKI_ZSH_COMP_DIR/$(basename "$f")"
+  done
+  for f in "$REPO"/completions/bash/*; do
+    ln -sfn "$f" "$BASH_COMP_DIR/$(basename "$f")"
+    log "bash   $BASH_COMP_DIR/$(basename "$f")"
+  done
+  # bash-completion loads on demand by command name; tdy shares today's script
+  ln -sfn "$REPO/completions/bash/tdy" "$BASH_COMP_DIR/today"
+  log "note   new zsh completions need: rm -f ~/.zcompdump* && exec zsh"
+  case "$WIKI_ZSH_COMP_DIR" in
+    /opt/homebrew/*) ;;  # already on fpath
+    *) log "NOTE: add before compinit in ~/.zshrc: fpath=($WIKI_ZSH_COMP_DIR \$fpath)" ;;
+  esac
+}
 
 install_pack() {
   log "repo: $REPO"
@@ -26,6 +54,8 @@ install_pack() {
     ln -sfn "$tool" "$BIN_DIR/$name"
     log "bin    $BIN_DIR/$name"
   done
+
+  install_completions
 
   echo
   if ! command -v wiki-search >/dev/null 2>&1; then

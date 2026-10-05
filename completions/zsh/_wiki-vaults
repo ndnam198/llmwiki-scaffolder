@@ -1,0 +1,8 @@
+#compdef wiki-vaults
+# zsh completion for wiki-vaults
+
+_arguments -s \
+  '(-h --help)'{-h,--help}'[show help]' \
+  '--sort[sort order]:key:(location size id name files)' \
+  '--json[output as JSON]' \
+  '1:command:((list\:"list vaults under ~/wiki" ls\:"alias for list"))'

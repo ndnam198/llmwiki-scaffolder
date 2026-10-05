@@ -1,0 +1,14 @@
+# bash completion for tdy / today
+_tdy() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+  local subcmds="view todo log link"
+
+  if [[ $COMP_CWORD -eq 1 ]]; then
+    COMPREPLY=( $(compgen -W "$subcmds" -- "$cur") $(compgen -d -- "$cur") )
+  elif [[ $COMP_CWORD -eq 2 && ${COMP_WORDS[1]} == link ]]; then
+    COMPREPLY=( $(compgen -d -- "$cur") )
+  elif [[ $COMP_CWORD -eq 2 && -d ${COMP_WORDS[1]/#\~/$HOME} ]]; then
+    COMPREPLY=( $(compgen -W "view todo log" -- "$cur") )
+  fi
+}
+complete -o filenames -F _tdy tdy today

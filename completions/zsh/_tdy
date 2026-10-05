@@ -1,0 +1,26 @@
+#compdef tdy today
+# zsh completion for tdy / today
+
+local -a actions
+actions=(
+  'view:open todays note in hx'
+  'todo:add a todo to todays note'
+  'log:log an action in todays note'
+)
+
+# tdy <vault> {view|todo|log} [text]
+if (( CURRENT > 2 )) && [[ ${words[2]} != (view|todo|log|link) && -d ${~words[2]} ]]; then
+  (( CURRENT == 3 )) && _describe -t commands 'command' actions
+  return
+fi
+
+case $CURRENT in
+  2)
+    _alternative \
+      'commands:command:((view\:"open todays note in hx" todo\:"add a todo to todays note" log\:"log an action in todays note" link\:"link a vault as the global default"))' \
+      'vaults:vault:_directories'
+    ;;
+  3)
+    [[ ${words[2]} == link ]] && _directories
+    ;;
+esac

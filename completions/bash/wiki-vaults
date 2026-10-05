@@ -1,0 +1,13 @@
+# bash completion for wiki-vaults
+_wiki_vaults() {
+  local cur="${COMP_WORDS[COMP_CWORD]}" prev="${COMP_WORDS[COMP_CWORD-1]}"
+
+  if [[ $prev == --sort ]]; then
+    COMPREPLY=( $(compgen -W "location size id name files" -- "$cur") )
+  elif [[ $cur == -* ]]; then
+    COMPREPLY=( $(compgen -W "--sort --json -h --help" -- "$cur") )
+  elif [[ $COMP_CWORD -eq 1 ]]; then
+    COMPREPLY=( $(compgen -W "list ls" -- "$cur") )
+  fi
+}
+complete -F _wiki_vaults wiki-vaults

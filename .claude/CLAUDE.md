@@ -43,3 +43,21 @@ today ~/wiki/work view|todo|log ...  # explicit vault, overrides the link
 - `view` execs `hx` on the note file
 
 Use this for fast daily-note capture without opening an editor first.
+
+### `wiki-vaults`
+List the vaults under `~/wiki` (one `.wiki.yml` = one vault) with size and file count.
+
+```bash
+wiki-vaults                  # same as `wiki-vaults list`
+wiki-vaults ls --sort size   # `ls` is an alias of `list`; sort: location|size|id|name|files
+wiki-vaults list --json
+```
+
+- Location: `bin/wiki-vaults`
+- Always searches `~/wiki` only — no path argument, no whole-home scan
+
+### Shell completion
+`tdy`/`today` and `wiki-vaults` have zsh and bash completions in `completions/`.
+`./install.sh` symlinks them (zsh → `/opt/homebrew/share/zsh/site-functions` if writable, else
+`~/.local/share/zsh/site-functions`; bash → `~/.local/share/bash-completion/completions`).
+After first install in zsh: `rm -f ~/.zcompdump* && exec zsh`.
