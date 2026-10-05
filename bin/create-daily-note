@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """create-daily-note - scaffold today's daily note if it doesn't exist.
 
-Creates a daily note for today with proper frontmatter populated.
+Creates a daily note for today with proper frontmatter populated, carrying
+over any unticked TODO items from the most recent earlier daily note.
 If the note already exists, does nothing.
 
 Usage:
@@ -41,6 +42,40 @@ def slug(name: str) -> str:
     return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", n.lower())).strip("-")
 
 
+# Unticked checkbox, with or without the list dash: "- [ ] x", "[] x", "* [ ] x"
+UNTICKED = re.compile(r"^\s*(?:[-*+]\s*)?\[ ?\]")
+
+
+def previous_note(daily_dir: Path, today: str) -> Path | None:
+    """Most recent YYYY-MM-DD.md dated before today (skips weekends/gaps)."""
+    dated = [p for p in daily_dir.glob("*.md")
+             if re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.stem) and p.stem < today]
+    return max(dated, key=lambda p: p.stem, default=None)
+
+
+def unfinished_todos(note: Path) -> list[str]:
+    """Unticked items from the note's TODO section, verbatim, with any
+    indented sub-lines that belong to them."""
+    items: list[str] = []
+    in_todo = False
+    keep_children = False
+    for line in note.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^##\s", line):
+            in_todo = bool(re.match(r"^##\s+TODO\s*$", line, re.I))
+            keep_children = False
+            continue
+        if not in_todo:
+            continue
+        if UNTICKED.match(line):
+            items.append(line.rstrip())
+            keep_children = True
+        elif keep_children and line.strip() and line[0] in " \t":
+            items.append(line.rstrip())
+        else:
+            keep_children = False
+    return items
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print("Usage: create-daily-note <vault-path>", file=sys.stderr)
@@ -76,7 +111,17 @@ def main() -> int:
 
     # Create the daily note with frontmatter
     aliases = " []"
-    body = "\n".join(f"## {s}\n" for s in spec["sections"])
+    carried: list[str] = []
+    prev = previous_note(path.parent, today)
+    if prev is not None:
+        carried = unfinished_todos(prev)
+
+    def render(section: str) -> str:
+        if section == "TODO" and carried:
+            return "## TODO\n\n" + "\n".join(carried) + "\n"
+        return f"## {section}\n"
+
+    body = "\n".join(render(s) for s in spec["sections"])
     doc = (f"---\n"
            f"id: daily-{slug(today)}\n"
            f"type: daily\n"
@@ -91,6 +136,10 @@ def main() -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(doc, encoding="utf-8")
     print(f"create-daily-note: created {path.relative_to(root)}")
+    if carried:
+        n = sum(1 for c in carried if UNTICKED.match(c))
+        print(f"create-daily-note: carried over {n} unfinished todo(s) "
+              f"from {prev.relative_to(root)}")
     return 0
 
 
