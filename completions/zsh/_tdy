@@ -3,7 +3,8 @@
 
 local -a actions
 actions=(
-  'view:open todays note in hx'
+  'view:open todays note in Obsidian'
+  'inbox:create and open an undigested Inbox page'
   'todo:add a todo to todays note'
   'log:log an action in todays note'
 )
@@ -17,8 +18,8 @@ elif [[ ${words[CURRENT]} == -* && ${words[(r)todo]} == todo ]]; then
   return
 fi
 
-# tdy <vault> {view|todo|log} [text]
-if (( CURRENT > 2 )) && [[ ${words[2]} != (view|todo|log|link) && -d ${~words[2]} ]]; then
+# tdy <vault> {view|inbox|todo|log} [text]
+if (( CURRENT > 2 )) && [[ ${words[2]} != (view|inbox|todo|log|link) && -d ${~words[2]} ]]; then
   (( CURRENT == 3 )) && _describe -t commands 'command' actions
   return
 fi
@@ -26,7 +27,7 @@ fi
 case $CURRENT in
   2)
     _alternative \
-      'commands:command:((view\:"open todays note in hx" todo\:"add a todo to todays note" log\:"log an action in todays note" link\:"link a vault as the global default"))' \
+      'commands:command:((view\:"open todays note in Obsidian" inbox\:"create and open an undigested Inbox page" todo\:"add a todo to todays note" log\:"log an action in todays note" link\:"link a vault as the global default"))' \
       'vaults:vault:_directories'
     ;;
   3)

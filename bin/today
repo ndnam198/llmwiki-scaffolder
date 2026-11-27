@@ -3,34 +3,39 @@
 
 Usage:
   today link <wiki_path>            link a vault so it no longer needs to be passed
-  today view                        open today's note in hx (uses linked vault)
+  today view                        open today's note in Obsidian, else hx (uses linked vault)
+  today inbox <title>               create an undigested Inbox page and open it in Obsidian
   today todo [-p P1|P2|P3] "text"   add a todo, default priority P3 (uses linked vault)
   today log "free text"             log an action (uses linked vault)
   today "free text"                 shorthand for log; prefix "todo:" for a todo
-  today <vault> view|todo|log ...   explicit vault, overrides the link
+  today <vault> view|inbox|todo|log ... explicit vault, overrides the link
 
 Scaffolds today's note first (via create-daily-note) if it doesn't exist yet.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 SECTION_ORDER = ["TODO", "Log", "Meetings", "Captured", "Follow-ups"]
-COMMANDS = ("view", "todo", "log")
+COMMANDS = ("view", "inbox", "todo", "log")
 CONFIG_FILE = Path.home() / ".config" / "tdy" / "vault"
+OBSIDIAN_REGISTRY = Path.home() / "Library" / "Application Support" / "obsidian" / "obsidian.json"
 PROG = Path(sys.argv[0]).name
 PRIORITIES = ("P1", "P2", "P3")
 DEFAULT_PRIORITY = "P3"
 
 USAGE = f"""usage:
   {PROG} link <wiki_path>
-  {PROG} <vault> {{view|todo|log}} [text]
-  {PROG} {{view|todo|log}} [text]        (uses the linked vault)
+  {PROG} <vault> {{view|inbox|todo|log}} [text]
+  {PROG} {{view|inbox|todo|log}} [text]  (uses the linked vault)
+  {PROG} inbox <title>                  create and open an undigested Inbox page
   {PROG} todo [-p P1|P2|P3] "text"      (priority, default {DEFAULT_PRIORITY})
   {PROG} "free text"                    (shorthand for log; prefix "todo:" for a todo)
 """
@@ -82,6 +87,44 @@ def ensure_note(root: Path) -> Path:
         raise SystemExit(result.returncode)
     today = datetime.now().date().isoformat()
     return root / "Daily" / f"{today}.md"
+
+
+def obsidian_vaults() -> list[Path]:
+    """Vault roots Obsidian knows about, from its own registry."""
+    try:
+        data = json.loads(OBSIDIAN_REGISTRY.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [Path(v["path"]).resolve() for v in data.get("vaults", {}).values() if "path" in v]
+
+
+def open_in_obsidian(root: Path, note: Path) -> bool:
+    """Open note via the obsidian:// URI; False if Obsidian doesn't know this
+    vault (the URI would only show a "vault not found" error)."""
+    if root.resolve() not in obsidian_vaults():
+        return False
+    uri = f"obsidian://open?path={quote(str(note.resolve()), safe='')}"
+    return subprocess.run(["open", uri]).returncode == 0
+
+
+def create_inbox_page(root: Path, title: str) -> Path:
+    """Create a new, undigested raw Markdown page under Inbox."""
+    title = title.strip()
+    if (not title or title in (".", "..") or "/" in title or "\\" in title
+            or any(ord(char) < 32 for char in title)):
+        print(f"{PROG}: title must be a non-empty filename without path separators", file=sys.stderr)
+        raise SystemExit(2)
+    path = root / "Inbox" / f"{title}.md"
+    if path.exists():
+        print(f"{PROG}: {path.relative_to(root)} already exists - edit it, do not duplicate", file=sys.stderr)
+        raise SystemExit(1)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    date = datetime.now().date().isoformat()
+    path.write_text(
+        f'---\ntitle: {json.dumps(title, ensure_ascii=False)}\ncreated: {date}\n---\n\n# {title}\n',
+        encoding="utf-8",
+    )
+    return path
 
 
 def timestamp() -> str:
@@ -187,7 +230,7 @@ def resolve(argv: list[str]) -> tuple[Path, str, str | None, str]:
 
     if explicit_vault is not None:
         if len(argv) < 2 or argv[1] not in COMMANDS:
-            print(f"usage: {PROG} <vault> {{view|todo|log}} [text]", file=sys.stderr)
+            print(f"usage: {PROG} <vault> {{view|inbox|todo|log}} [text]", file=sys.stderr)
             raise SystemExit(2)
         text, priority = build_text(argv[1], argv[2:])
         return explicit_vault, argv[1], text, priority
@@ -220,9 +263,24 @@ def main() -> int:
         return link_vault(argv[1])
 
     root, command, text, priority = resolve(argv)
+
+    if command == "inbox":
+        if text is None:
+            print(f"{PROG}: 'inbox' needs a title", file=sys.stderr)
+            return 2
+        page = create_inbox_page(root, text)
+        print(f"{PROG}: created {page.relative_to(root)}")
+        if not open_in_obsidian(root, page):
+            print(f"{PROG}: could not open in Obsidian; make sure {root} is registered as a vault", file=sys.stderr)
+            return 1
+        return 0
+
     note = ensure_note(root)
 
     if command == "view":
+        if open_in_obsidian(root, note):
+            return 0
+        print(f"{PROG}: {root} is not an Obsidian vault yet (open it once in Obsidian) - falling back to hx", file=sys.stderr)
         os.execvp("hx", ["hx", str(note)])
 
     if text is None:
