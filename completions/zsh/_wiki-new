@@ -1,0 +1,9 @@
+#compdef wiki-new
+# zsh completion for wiki-new
+
+_arguments -s \
+  '*'{-a,--alias}'[alias for the page (repeatable)]:alias' \
+  '(-C --vault)'{-C,--vault}'[vault directory]:vault:_directories' \
+  '--print[print instead of writing]' \
+  '1:type:(person team project service company topic daily)' \
+  '2:name'

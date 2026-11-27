@@ -1,0 +1,8 @@
+#compdef wiki-todo
+# zsh completion for wiki-todo
+
+_arguments -s \
+  '(-o --owner)'{-o,--owner}'[only todos linking this name]:owner' \
+  '(-d --done)'{-d,--done}'[show completed instead of open]' \
+  '--since[only notes from the last N days]:days' \
+  '(-C --vault)'{-C,--vault}'[vault directory]:vault:_directories'

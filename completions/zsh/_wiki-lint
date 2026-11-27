@@ -1,0 +1,8 @@
+#compdef wiki-lint
+# zsh completion for wiki-lint
+
+_arguments -s \
+  '(-w --warnings)'{-w,--warnings}'[report warnings too]' \
+  '--stale-days[warn if updated older than N days]:days' \
+  '--json[machine-readable output]' \
+  '(-C --vault)'{-C,--vault}'[vault directory]:vault:_directories'

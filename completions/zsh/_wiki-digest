@@ -1,0 +1,8 @@
+#compdef wiki-digest
+# zsh completion for wiki-digest
+
+_arguments -s \
+  '--all[include already-digested documents]' \
+  '--older[only outstanding for more than N days]:days' \
+  '--paths[bare paths only, for scripting]' \
+  '(-C --vault)'{-C,--vault}'[vault directory]:vault:_directories'

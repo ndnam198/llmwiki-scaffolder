@@ -1,0 +1,14 @@
+#compdef wiki-search
+# zsh completion for wiki-search
+
+_arguments -s \
+  '*'{-t,--type}'[scope to an entity type (repeatable)]:type:(person team project service company topic daily inbox)' \
+  '(-k --top)'{-k,--top}'[results to return]:count' \
+  '(-n --lines)'{-n,--lines}'[snippet lines per hit]:lines' \
+  '*'{-s,--section}'[only sections whose H2 matches (repeatable)]:section' \
+  '--expand[add 1-hop [[link]] neighbours]' \
+  '--full[print whole matching section]' \
+  '--files[print matching paths only]' \
+  '--json[machine-readable output]' \
+  '(-C --vault)'{-C,--vault}'[vault directory]:vault:_directories' \
+  '*:query'

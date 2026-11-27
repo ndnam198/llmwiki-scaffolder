@@ -1,0 +1,6 @@
+# bash completion for create-daily-note
+_create_daily_note() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+  [[ $COMP_CWORD -eq 1 ]] && COMPREPLY=( $(compgen -d -- "$cur") )
+}
+complete -o filenames -F _create_daily_note create-daily-note

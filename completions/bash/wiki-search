@@ -1,0 +1,15 @@
+# bash completion for wiki-search
+_wiki_search() {
+  local cur="${COMP_WORDS[COMP_CWORD]}" prev="${COMP_WORDS[COMP_CWORD-1]}"
+
+  if [[ $prev == -t || $prev == --type ]]; then
+    COMPREPLY=( $(compgen -W "person team project service company topic daily inbox" -- "$cur") )
+  elif [[ $prev == -C || $prev == --vault ]]; then
+    COMPREPLY=( $(compgen -d -- "$cur") )
+  elif [[ $prev == -k || $prev == --top || $prev == -n || $prev == --lines || $prev == -s || $prev == --section ]]; then
+    COMPREPLY=()
+  elif [[ $cur == -* ]]; then
+    COMPREPLY=( $(compgen -W "-t --type -k --top -n --lines -s --section --expand --full --files --json -C --vault" -- "$cur") )
+  fi
+}
+complete -o filenames -F _wiki_search wiki-search

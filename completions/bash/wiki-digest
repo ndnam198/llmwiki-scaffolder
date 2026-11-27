@@ -1,0 +1,11 @@
+# bash completion for wiki-digest
+_wiki_digest() {
+  local cur="${COMP_WORDS[COMP_CWORD]}" prev="${COMP_WORDS[COMP_CWORD-1]}"
+
+  if [[ $prev == -C || $prev == --vault ]]; then
+    COMPREPLY=( $(compgen -d -- "$cur") )
+  elif [[ $cur == -* ]]; then
+    COMPREPLY=( $(compgen -W "--all --older --paths -C --vault" -- "$cur") )
+  fi
+}
+complete -o filenames -F _wiki_digest wiki-digest

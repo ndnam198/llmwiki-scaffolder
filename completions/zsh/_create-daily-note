@@ -1,0 +1,5 @@
+#compdef create-daily-note
+# zsh completion for create-daily-note
+
+_arguments -s \
+  '1:vault:_directories'

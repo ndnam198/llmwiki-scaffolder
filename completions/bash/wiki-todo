@@ -1,0 +1,13 @@
+# bash completion for wiki-todo
+_wiki_todo() {
+  local cur="${COMP_WORDS[COMP_CWORD]}" prev="${COMP_WORDS[COMP_CWORD-1]}"
+
+  if [[ $prev == -C || $prev == --vault ]]; then
+    COMPREPLY=( $(compgen -d -- "$cur") )
+  elif [[ $prev == -o || $prev == --owner || $prev == --since ]]; then
+    COMPREPLY=()
+  elif [[ $cur == -* ]]; then
+    COMPREPLY=( $(compgen -W "-o --owner -d --done --since -C --vault" -- "$cur") )
+  fi
+}
+complete -o filenames -F _wiki_todo wiki-todo
