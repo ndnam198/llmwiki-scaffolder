@@ -24,24 +24,28 @@ Quick actions against today's daily note — scaffolds the note first if needed.
 
 ```bash
 today link ~/wiki/work               # link a vault once, globally
-today view                           # open today's note in hx (linked vault)
+today view                           # open today's note in Obsidian (linked vault)
+today inbox "Project notes"          # create an undigested Inbox page and open it
 today todo "free text"               # append to the TODO section (linked vault), priority P3
 today todo -p P1 "free text"         # set priority: P1|P2|P3 (also --priority, --priority=P1)
 today log "free text"                # append to the Log section (linked vault)
 today "free text"                    # shorthand for log
 today "todo: free text"              # shorthand for todo (leading "todo:" prefix)
-today ~/wiki/work view|todo|log ...  # explicit vault, overrides the link
+today ~/wiki/work view|inbox|todo|log ... # explicit vault, overrides the link
 ```
 
 - Location: `bin/today`, with `bin/tdy -> today` symlinked alongside it
 - Symlinked to: `~/.local/bin/today` and `~/.local/bin/tdy`
 - `link` stores one global default vault at `~/.config/tdy/vault`, so later calls don't need a path
 - Passing a vault path explicitly always overrides the linked vault
-- `todo` appends `- [ ] "text" (time added: HHmmss-DDMMYYYY)` to `## TODO`
+- `todo` appends `- [ ] "text" (id: N) (priority: P3) (time added: HHmmss-DDMMYYYY)` to `## TODO`
+- `-p`/`--priority` takes `P1`/`P2`/`P3` (also `p1` or `1`), defaults to `P3`; it only applies to `todo` and can appear anywhere among the args (also works with the `todo:` shorthand)
+- `N` auto-increments from the highest todo id found in the vault's `Daily/` notes (first one is `0`); todos without an id (pre-dating this) are ignored
 - `log` appends `- "text" (time added: HHmmss-DDMMYYYY)` to `## Log`
-- Bare text with no `view`/`todo`/`log` keyword logs by default; a leading `todo:` (case-insensitive) makes it a todo instead
+- `inbox` creates `Inbox/<title>.md` without a `digested:` marker, then opens it in Obsidian
+- Bare text with no `view`/`inbox`/`todo`/`log` keyword logs by default; a leading `todo:` (case-insensitive) makes it a todo instead
 - Inserts the section (in schema order) if a legacy note predates it
-- `view` execs `hx` on the note file
+- `view` opens the note in Obsidian via `obsidian://open?path=...`; falls back to `hx` if Obsidian doesn't know the vault (not in its `obsidian.json` registry)
 
 Use this for fast daily-note capture without opening an editor first.
 
@@ -58,7 +62,14 @@ wiki-vaults list --json
 - Always searches `~/wiki` only — no path argument, no whole-home scan
 
 ### Shell completion
-`tdy`/`today` and `wiki-vaults` have zsh and bash completions in `completions/`.
+Every CLI in `bin/` (`tdy`/`today`, `wiki-vaults`, `create-daily-note`, `wiki-digest`, `wiki-lint`, `wiki-new`, `wiki-search`, `wiki-todo`) has zsh and bash completions in `completions/`.
+Adding a CLI with options? Add `completions/zsh/_<name>` and `completions/bash/<name>`; `install.sh` links every file in those dirs.
 `./install.sh` symlinks them (zsh → `/opt/homebrew/share/zsh/site-functions` if writable, else
 `~/.local/share/zsh/site-functions`; bash → `~/.local/share/bash-completion/completions`).
 After first install in zsh: `rm -f ~/.zcompdump* && exec zsh`.
+
+### Raycast
+`raycast/` holds Raycast Script Commands for `tdy`: Log, Todo (with P1–P3 dropdown), Open Today's Note.
+They call `../bin/today` relative to themselves and use the linked vault (`today link` first).
+One-time manual setup per machine (not in git): Raycast → Settings → Extensions → `+` → Add Script Directory → `raycast/`.
+Aliases/hotkeys live in Raycast's own settings (back up via Settings → Advanced → Export).
