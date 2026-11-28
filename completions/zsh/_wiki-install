@@ -1,0 +1,6 @@
+#compdef wiki-install
+# zsh completion for wiki-install
+
+_arguments \
+  '(-h --help)'{-h,--help}'[show help]' \
+  '1:vault path:_files -/'

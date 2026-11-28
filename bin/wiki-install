@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# wiki-install - wire a vault to this llmwiki checkout on the current machine.
+#
+#   wiki-install <vault-path>
+#
+# For every skills/sk-* folder, (re)creates
+#   <vault>/.agents/skills/<name> -> <llmwiki root>/skills/<name>
+# and links wiki-lint into ~/.local/bin. These links hold absolute,
+# machine-specific paths, so vaults gitignore them and every machine runs
+# this once after cloning (or after moving llmwiki).
+#
+# Idempotent. Stale links are replaced; a real (non-symlink) file or folder
+# is never touched.
+set -eu
+
+usage() { echo "usage: wiki-install <vault-path>" >&2; exit 2; }
+[ "$#" -eq 1 ] || usage
+case "$1" in -h|--help) usage ;; esac
+
+# Locate the llmwiki root by following our own symlink chain by hand
+# (no GNU-only `readlink -f`, so this works on macOS and Linux alike).
+self="$0"
+while [ -L "$self" ]; do
+  target="$(readlink "$self")"
+  case "$target" in
+    /*) self="$target" ;;
+    *)  self="$(dirname "$self")/$target" ;;
+  esac
+done
+ROOT="$(cd "$(dirname "$self")/.." && pwd -P)"
+[ -d "$ROOT/skills" ] || { echo "wiki-install: cannot find skills/ under $ROOT" >&2; exit 1; }
+
+VAULT="$1"
+[ -d "$VAULT" ] || { echo "wiki-install: $VAULT is not a directory" >&2; exit 1; }
+VAULT="$(cd "$VAULT" && pwd -P)"
+[ -f "$VAULT/.wiki.yml" ] || { echo "wiki-install: $VAULT is not a vault (no .wiki.yml)" >&2; exit 1; }
+
+log() { printf '  %s\n' "$*"; }
+
+# link <target> <link-path>: create or refresh a symlink, never clobber real files.
+link() {
+  if [ -L "$2" ]; then
+    if [ "$(readlink "$2")" = "$1" ]; then
+      log "ok      $2"
+      return 0
+    fi
+    ln -sfn "$1" "$2"
+    log "updated $2 -> $1"
+  elif [ -e "$2" ]; then
+    log "SKIP    $2 exists and is not a symlink - left alone"
+  else
+    ln -s "$1" "$2"
+    log "linked  $2 -> $1"
+  fi
+}
+
+echo "llmwiki: $ROOT"
+echo "vault:   $VAULT"
+
+mkdir -p "$VAULT/.agents/skills"
+for dir in "$ROOT"/skills/sk-*/; do
+  [ -d "$dir" ] || continue
+  name="$(basename "$dir")"
+  link "$ROOT/skills/$name" "$VAULT/.agents/skills/$name"
+done
+
+BIN="$HOME/.local/bin"
+mkdir -p "$BIN"
+link "$ROOT/bin/wiki-lint" "$BIN/wiki-lint"
+
+case ":$PATH:" in
+  *":$BIN:"*) ;;
+  *) log "WARNING: $BIN is not on your PATH. Add to your shell rc:"
+     log "  export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
+esac
+
+if ! grep -qsxF '.agents/skills/sk-wiki-*' "$VAULT/.gitignore"; then
+  log "NOTE: add '.agents/skills/sk-wiki-*' to $VAULT/.gitignore so these links are never committed"
+fi

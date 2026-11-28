@@ -61,8 +61,20 @@ wiki-vaults list --json
 - Location: `bin/wiki-vaults`
 - Always searches `~/wiki` only — no path argument, no whole-home scan
 
+### `wiki-install`
+Wire a vault to this llmwiki checkout on the current machine.
+
+```bash
+bin/wiki-install ~/wiki/work
+```
+
+- Location: `bin/wiki-install` (bash, finds its own repo root; macOS + Linux)
+- Symlinks every `skills/sk-*` to `<vault>/.agents/skills/<name>` (absolute path) and `bin/wiki-lint` to `~/.local/bin/wiki-lint`
+- Idempotent; replaces stale links; never touches a real (non-symlink) file or folder; warns if `~/.local/bin` is not on PATH
+- The links are machine-specific: vaults gitignore `.agents/skills/sk-wiki-*` (in `vault-template/.gitignore`)
+
 ### Shell completion
-Every CLI in `bin/` (`tdy`/`today`, `wiki-vaults`, `create-daily-note`, `wiki-digest`, `wiki-lint`, `wiki-new`, `wiki-search`, `wiki-todo`) has zsh and bash completions in `completions/`.
+Every CLI in `bin/` (`tdy`/`today`, `wiki-vaults`, `create-daily-note`, `wiki-digest`, `wiki-install`, `wiki-lint`, `wiki-new`, `wiki-search`, `wiki-todo`) has zsh and bash completions in `completions/`.
 Adding a CLI with options? Add `completions/zsh/_<name>` and `completions/bash/<name>`; `install.sh` links every file in those dirs.
 `./install.sh` symlinks them (zsh → `/opt/homebrew/share/zsh/site-functions` if writable, else
 `~/.local/share/zsh/site-functions`; bash → `~/.local/share/bash-completion/completions`).

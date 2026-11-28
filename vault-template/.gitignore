@@ -2,3 +2,6 @@
 .obsidian/workspace*
 .trash/
 *.tmp
+
+# machine-specific skill links, recreated by `wiki-install <vault>`
+.agents/skills/sk-wiki-*

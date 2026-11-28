@@ -85,6 +85,23 @@ git -C ~/wiki/work remote add origin <company-approved-remote>
 Keep them in separate parent directories if you can. Never open a Claude session
 above both.
 
+## Set up an existing vault on a new machine
+
+A vault can carry project-local skill links in `.agents/skills/sk-wiki-*`
+(used by agents that read `.agents/skills`, and by Claude via a
+`.claude/skills -> ../.agents/skills` link). Those links hold absolute paths, so
+they are gitignored and recreated per machine:
+
+```bash
+git clone <this-repo> <anywhere>          # llmwiki can live at any path
+git clone <vault-remote> ~/wiki/work
+<anywhere>/bin/wiki-install ~/wiki/work
+```
+
+`wiki-install` links every `skills/sk-*` into `<vault>/.agents/skills/` and
+`wiki-lint` into `~/.local/bin`. It is idempotent: re-run it after moving
+llmwiki to repoint stale links. It never touches a real (non-symlink) folder.
+
 ---
 
 ## Knowledge Ingestion Process
