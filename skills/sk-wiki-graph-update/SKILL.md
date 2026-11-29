@@ -33,9 +33,12 @@ hallucination becomes a permanent, citable "fact". Follow
    ```
    - Exists → that is the target. Never make a second page.
    - Alias of an existing page → use that page, and add the new form to `aliases`.
-   - Genuinely new → **ask before creating.** Give the name, type, and the line
-     that motivates it. Vault clutter is cheap to create and expensive to clean.
-     On approval: `wiki-new person "Name" -a Alias`.
+   - Genuinely new person → **create it, don't ask**:
+     `wiki-new person "Name" -a Alias` (add Slack ID and aliases when known).
+   - Genuinely new anything else → ask before creating, unless the vault or
+     Slack already makes it clear (`sk-wiki-core` §4). Give the name, type, and
+     the line that motivates it. Vault clutter is cheap to create and expensive
+     to clean.
 
 5. **Extract claims per entity.** A claim is something the source *states*. For
    each, decide its section:

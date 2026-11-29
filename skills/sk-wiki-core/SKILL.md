@@ -95,8 +95,20 @@ Extra sections are allowed anywhere. Required ones may not be missing or reorder
 - Every entity mentioned in a body should be a link, not bare text. Bare text is
   invisible to graph expansion.
 - Ambiguous name (two Nguyen Van A) → disambiguate the filename
-  (`Nguyen Van A (Payments)`), keep both `id`s distinct, and ask the user which
-  one is meant. Do not pick.
+  (`Nguyen Van A (Payments)`) and keep both `id`s distinct. Pick the one the
+  context points to (team, project, who else was there); ask only if nothing
+  does.
+
+**When to ask the user.** Asking is the last resort:
+
+1. Resolve from the vault (aliases, project pages, earlier notes) and trusted
+   sources like Slack first. Ask only when confidence is genuinely low and
+   nothing settles it. Obvious transcript slips (a misheard name) — just fix them.
+2. New person → always create the `People/` page (with Slack ID and aliases
+   when known). Never ask whether to create one.
+3. Sources conflict → a typed source (Slack, chat) beats an auto-generated
+   meeting transcript or notes (e.g. Gemini). Use the typed one and note the
+   other figure as superseded. Don't ask.
 
 ## 5. Write safety (ADR-0005)
 
@@ -137,8 +149,9 @@ source of truth per todo, and its true age for free.
    nothing to add" and "never looked at" must not be the same state.
 
 **Record only what the source says.** No inference presented as fact, no
-plausible filler. If a transcript is ambiguous, capture the ambiguity
-("unclear whether X or Y") rather than resolving it silently.
+plausible filler. If a transcript is genuinely ambiguous and §4 doesn't
+settle it, capture the ambiguity ("unclear whether X or Y") rather than
+resolving it silently.
 
 ## 5a. Document lifecycle
 

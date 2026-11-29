@@ -46,7 +46,8 @@ Follow [`sk-wiki-core`](../sk-wiki-core/SKILL.md) for vault resolution and write
    - Genuinely new → leave it as **bare text** and list it under "New entities"
      in your reply. Do **not** create the page here; creation is
      `sk-wiki-graph-update`'s call, made once, with context.
-   - Ambiguous → link nothing, ask.
+   - Ambiguous → settle it from the vault and Slack first; fix obvious
+     transcript slips. Still unsure → link nothing, ask (`sk-wiki-core` §4).
 
 5. **Extract action items** into `## Follow-ups` as unchecked boxes, one per
    line, each naming its owner as a link:
@@ -73,6 +74,9 @@ Follow [`sk-wiki-core`](../sk-wiki-core/SKILL.md) for vault resolution and write
   what a disagreement "really meant" is not.
 - **Keep disagreement.** If two people contradicted each other, both positions go
   in. A transcript flattened to consensus is a false record.
+- **Typed beats transcript.** When Slack or chat disagrees with auto-generated
+  meeting notes (e.g. Gemini), use the typed figure and note the other as
+  superseded. Don't ask.
 - **Preserve identifiers verbatim** — ticket keys, service names, numbers, dates.
   These carry the retrieval weight (ADR-0004) and a paraphrase destroys them.
 - **Mark uncertainty inline**: `(unclear on the recording)`, `(name not caught)`.

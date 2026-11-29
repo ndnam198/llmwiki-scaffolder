@@ -59,7 +59,8 @@ existing references and human memory keep resolving, and re-run `wiki-lint`.
 
 ### Fix a broken link
 Decide which it is: a typo (fix the link), an alias not registered (add to
-`aliases` on the target), or a genuinely missing page (ask before creating).
+`aliases` on the target), or a genuinely missing page (create it if it is a
+person; ask before creating anything else).
 Do not create pages to silence the linter — an empty page satisfies the lint and
 lies to search.
 
